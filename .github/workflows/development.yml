@@ -6,8 +6,8 @@ on:
 jobs:
   build:
     name: Development build
-    # FIXED: Restored fast macos-14 runner execution scope
-    runs-on: macos-14
+    # Build on the current macOS runner image; Xcode 15.4 is optional.
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - name: Checkout repository
@@ -16,7 +16,12 @@ jobs:
           submodules: recursive
 
       - name: Set up Xcode Version
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+        run: |
+          if [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          else
+            echo "Xcode 15.4 not found; using the default toolchain"
+          fi
 
       # provision the stable zulu jdk 8 runtime environment as structured in the upstream core
       # FIXED: Added the mandatory hyphen (-) and architecture restriction to ensure Rosetta 2 compatibility
@@ -28,6 +33,14 @@ jobs:
           java-version: '8'
           architecture: x64
 
+      # JDK 21 is required by the LWJGL 3.4.3 native build (Gradle/ant toolchain).
+      - name: Setup JDK 21 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java-21
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
       # initialize essential building and packaging utilities via homebrew infrastructure
       - name: Install brew dependencies
         env:
@@ -35,7 +48,7 @@ jobs:
         run: |
           brew untap aws/tap 2>/dev/null || true
           brew update
-          brew install make wget ldid
+          brew install make wget ldid autoconf automake libtool ant
           sudo mkdir -p /usr/local/bin
           # map the gmake binary symlink seamlessly across the target build runner paths
           sudo ln -sf /opt/homebrew/bin/gmake /usr/local/bin/gmake
@@ -68,6 +81,7 @@ jobs:
           export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"
           export JAVA_HOME="$JDK_BASE_PATH"
           export BOOTJDK="$JDK_BASE_PATH/bin"
+          export LWJGL_JDK="${{ steps.setup-java-21.outputs.path }}"
           
           export CODE_SIGNING_ALLOWED=NO
           export CODE_SIGNING_REQUIRED=NO
@@ -82,6 +96,62 @@ jobs:
           gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2 $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
           
           gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2 TROLLSTORE_JIT_ENT=1 $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
+
+      - name: Verify iOS arm64 Frameworks (otool -L & vtool)
+        shell: bash
+        run: |
+          set -euo pipefail
+          FRAMEWORKS="artifacts/Payload/AngelAuraAmethyst.app/Frameworks"
+
+          if [ ! -d "$FRAMEWORKS" ]; then
+            echo "::error::Frameworks directory missing at $FRAMEWORKS"
+            exit 1
+          fi
+
+          LIBS=()
+          for lib in libjnidispatch.dylib libSDL3.dylib; do
+            if [ ! -f "$FRAMEWORKS/$lib" ]; then
+              echo "::error::Missing bundled $lib"
+              exit 1
+            fi
+            LIBS+=("$FRAMEWORKS/$lib")
+          done
+
+          if [ ! -d "$FRAMEWORKS/lwjgl343" ]; then
+            echo "::error::Missing Frameworks/lwjgl343"
+            exit 1
+          fi
+          while IFS= read -r lib; do
+            LIBS+=("$lib")
+          done < <(find "$FRAMEWORKS/lwjgl343" -name '*.dylib' | sort)
+
+          if [ "${#LIBS[@]}" -lt 6 ]; then
+            echo "::error::Expected libjnidispatch, libSDL3 and four lwjgl343 dylibs; found ${#LIBS[@]}"
+            exit 1
+          fi
+
+          for lib in "${LIBS[@]}"; do
+            echo "== $lib =="
+            file "$lib"
+            if ! file "$lib" | grep -q 'arm64'; then
+              echo "::error::$lib is not an arm64 Mach-O"
+              exit 1
+            fi
+
+            vtool -show-build "$lib" | tee /tmp/vtool.txt
+            if ! grep -Eq 'platform (IOS|2)' /tmp/vtool.txt; then
+              echo "::error::$lib is not tagged as platform IOS"
+              exit 1
+            fi
+
+            otool -L "$lib" | tee /tmp/otool.txt
+            if grep -Eq '/opt/homebrew|/usr/local' /tmp/otool.txt; then
+              echo "::error::$lib links against a host Homebrew path"
+              exit 1
+            fi
+          done
+          echo "All bundled Frameworks are iOS arm64 with no host linkage."
+
       - name: List artifacts
         if: always()
         run: ls -la artifacts/ || true

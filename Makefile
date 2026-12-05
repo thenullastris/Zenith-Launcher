@@ -14,6 +14,14 @@ BRANCH      := $(shell git branch --show-current 2>/dev/null || echo "unknown")
 COMMIT      := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 PLATFORM    ?= 2
 
+# LWJGL 3.4.3 native modules bundled for Minecraft 26.3+.
+# The vma module's Kotlin templates import the vulkan templates, so the vulkan
+# binding must stay enabled for template compilation and Java generation even
+# though it does not produce a native library on iOS.
+LWJGL343_MODULES           := core,opengl,stb,vma
+LWJGL343_DISABLED_BINDINGS := assimp bgfx egl fmod freetype glfw harfbuzz hwloc jawt jemalloc ktx llvm lmdb lz4 meshoptimizer mimalloc msdfgen nanovg nfd nuklear odbc openal opencl opengles openxr opus par remotery renderdoc rpmalloc sdl shaderc spng spvc tinyexr tinyfd xxhash yoga zstd
+LWJGL343_BINDING_FLAGS     := $(foreach b,$(LWJGL343_DISABLED_BINDINGS),-Dbinding.$(b)=false)
+
 # Release vs Debug
 RELEASE ?= 0
 
@@ -255,7 +263,7 @@ check:
 		$(info $(shell printf "%-20s" "$(v)") = $(value $(v)))) \
 	)
 
-native: dep_mg
+native: dep_mg dep_jna dep_sdl3
 	echo '[Amethyst v$(VERSION)] native - start'
 	mkdir -p $(WORKINGDIR)
 	cd $(WORKINGDIR) && cmake \
@@ -328,6 +336,105 @@ $(SOURCEDIR)/Natives/external/MobileGlues/src/main/cpp/
 	cp $(WORKINGDIR)/mobileglues/libspirv-cross*.dylib $(WORKINGDIR)/ 2>/dev/null || true
 	echo '[Amethyst v$(VERSION)] dep_mg - end'
 
+dep_jna:
+	echo '[Amethyst v$(VERSION)] dep_jna - start'
+	mkdir -p $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
+	if [ ! -d $(SOURCEDIR)/depends/jna-5.17.0/.git ]; then \
+		rm -rf $(SOURCEDIR)/depends/jna-5.17.0; \
+		git clone --depth 1 --branch 5.17.0 https://github.com/java-native-access/jna.git $(SOURCEDIR)/depends/jna-5.17.0; \
+	fi
+	if [ ! -f $(SOURCEDIR)/depends/jna-5.17.0/native/libffi/configure ]; then \
+		cd $(SOURCEDIR)/depends/jna-5.17.0/native/libffi && /bin/sh autogen.sh; \
+	fi
+	mkdir -p $(WORKINGDIR)/jna/libffi
+	cd $(WORKINGDIR)/jna/libffi && unset MACOSX_DEPLOYMENT_TARGET && \
+		CC="$(shell xcrun --sdk iphoneos --find clang)" \
+		CFLAGS="-arch arm64 -miphoneos-version-min=16.0 -isysroot $(SDKPATH) -O2 -DFFI_MMAP_EXEC_WRIT" \
+		CPPFLAGS="-DFFI_MMAP_EXEC_WRIT" \
+		LDFLAGS="-arch arm64 -miphoneos-version-min=16.0 -isysroot $(SDKPATH)" \
+		$(SOURCEDIR)/depends/jna-5.17.0/native/libffi/configure \
+		--host=aarch64-apple-darwin --enable-static --disable-shared --disable-docs
+	$(MAKE) -C $(WORKINGDIR)/jna/libffi -j$(JOBS)
+	rm -rf $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
+	mkdir -p $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
+	$(BOOTJDK)/javac -source 8 -target 8 -h $(WORKINGDIR)/jna/headers -d $(WORKINGDIR)/jna/classes $$(find $(SOURCEDIR)/depends/jna-5.17.0/src/com/sun/jna -name '*.java')
+	unset MACOSX_DEPLOYMENT_TARGET && xcrun --sdk iphoneos clang -arch arm64 \
+		-miphoneos-version-min=16.0 -isysroot "$(SDKPATH)" -dynamiclib \
+		-install_name @rpath/libjnidispatch.dylib -O2 -fPIC \
+		-DTARGET_RT_MAC_CFM=0 -DFFI_MMAP_EXEC_WRIT -DNO_JAWT \
+		-DJNA_JNI_VERSION='"7.0.4"' -DCHECKSUM='"5fb98531302accd485c534c452dd952a"' \
+		-I$(SOURCEDIR)/Natives \
+		-I$(WORKINGDIR)/jna/headers \
+		-I$(WORKINGDIR)/jna/libffi/include \
+		-I$(WORKINGDIR)/jna/libffi \
+		-I$(SOURCEDIR)/depends/jna-5.17.0/native \
+		$(SOURCEDIR)/depends/jna-5.17.0/native/dispatch.c \
+		$(SOURCEDIR)/depends/jna-5.17.0/native/callback.c \
+		$(WORKINGDIR)/jna/libffi/.libs/libffi.a \
+		-framework Foundation \
+		-o $(WORKINGDIR)/libjnidispatch.dylib
+	echo '[Amethyst v$(VERSION)] dep_jna - end'
+
+dep_sdl3:
+	echo '[Amethyst v$(VERSION)] dep_sdl3 - start'
+	if [ ! -d $(SOURCEDIR)/depends/SDL3/.git ]; then \
+		rm -rf $(SOURCEDIR)/depends/SDL3; \
+		git clone --depth 1 --branch release-3.4.22 https://github.com/libsdl-org/SDL.git $(SOURCEDIR)/depends/SDL3; \
+	fi
+	python3 $(SOURCEDIR)/scripts/patch_sdl3_uikit.py
+	mkdir -p $(WORKINGDIR)/sdl3-build
+	cd $(WORKINGDIR)/sdl3-build && unset MACOSX_DEPLOYMENT_TARGET && cmake \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_SYSTEM_NAME=iOS \
+		-DCMAKE_OSX_ARCHITECTURES=arm64 \
+		-DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+		-DCMAKE_OSX_SYSROOT="$(SDKPATH)" \
+		-DSDL_SHARED=ON \
+		-DSDL_STATIC=OFF \
+		-DSDL_TEST_LIBRARY=OFF \
+		-DSDL_TESTS=OFF \
+		-DSDL_EXAMPLES=OFF \
+		-DSDL_DISABLE_INSTALL=ON \
+		-DCMAKE_INSTALL_NAME_DIR="@rpath" \
+		$(SOURCEDIR)/depends/SDL3
+	cmake --build $(WORKINGDIR)/sdl3-build --config RelWithDebInfo -j$(JOBS)
+	cp $(WORKINGDIR)/sdl3-build/libSDL3.dylib $(WORKINGDIR)/libSDL3.dylib
+	install_name_tool -id @rpath/libSDL3.dylib $(WORKINGDIR)/libSDL3.dylib
+	echo '[Amethyst v$(VERSION)] dep_sdl3 - end'
+
+dep_lwjgl343: dep_jna
+	echo '[Amethyst v$(VERSION)] dep_lwjgl343 - start'
+	if [ ! -d $(SOURCEDIR)/depends/lwjgl-3.4.3/.git ]; then \
+		rm -rf $(SOURCEDIR)/depends/lwjgl-3.4.3; \
+		git clone --depth 1 --branch 3.4.3 https://github.com/LWJGL/lwjgl3.git $(SOURCEDIR)/depends/lwjgl-3.4.3; \
+	fi
+	python3 $(SOURCEDIR)/scripts/patch_lwjgl3_ios.py
+	mkdir -p $(WORKINGDIR)/lwjgl343
+	# Compile the Kotlin generator/templates and download build dependencies.
+	cd $(SOURCEDIR)/depends/lwjgl-3.4.3 && unset MACOSX_DEPLOYMENT_TARGET && \
+		JAVA_HOME="$(or $(LWJGL_JDK),$(JAVA_HOME))" \
+		PATH="$(or $(LWJGL_JDK),$(JAVA_HOME))/bin:$$PATH" \
+		LWJGL_BUILD_ARCH=arm64 \
+		ant compile-templates
+	# LWJGL links its core library against a prebuilt libffi.a, but no iOS
+	# build is published. Reuse the iOS arm64 libffi.a already built for JNA
+	# and keep the build offline so the downloader does not replace it.
+	mkdir -p $(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native/macos/arm64/org/lwjgl
+	cp $(WORKINGDIR)/jna/libffi/.libs/libffi.a \
+		$(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native/macos/arm64/org/lwjgl/libffi.a
+	cd $(SOURCEDIR)/depends/lwjgl-3.4.3 && unset MACOSX_DEPLOYMENT_TARGET && \
+		JAVA_HOME="$(or $(LWJGL_JDK),$(JAVA_HOME))" \
+		PATH="$(or $(LWJGL_JDK),$(JAVA_HOME))/bin:$$PATH" \
+		LWJGL_BUILD_ARCH=arm64 \
+		ant compile-native -Dmodule.list=$(LWJGL343_MODULES) -Dbuild.offline=true $(LWJGL343_BINDING_FLAGS)
+	for lib in liblwjgl.dylib liblwjgl_opengl.dylib liblwjgl_stb.dylib liblwjgl_vma.dylib; do \
+		src=$$(find $(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native -name "$$lib" | head -1); \
+		if [ -z "$$src" ]; then echo "Missing $$lib"; exit 1; fi; \
+		cp "$$src" $(WORKINGDIR)/lwjgl343/; \
+		install_name_tool -id "@rpath/$$lib" $(WORKINGDIR)/lwjgl343/$$lib; \
+	done
+	echo '[Amethyst v$(VERSION)] dep_lwjgl343 - end'
+
 assets:
 	echo '[Amethyst v$(VERSION)] assets - start'
 	if [ -d /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform ]; then \
@@ -343,7 +450,7 @@ assets:
 	fi
 	echo '[Amethyst v$(VERSION)] assets - end'
 
-payload: native dep_mg java jre assets
+payload: native dep_mg dep_jna dep_sdl3 dep_lwjgl343 java jre assets
 	echo '[Amethyst v$(VERSION)] payload - start'
 	$(call METHOD_DIRCHECK,$(WORKINGDIR)/AngelAuraAmethyst.app/libs)
 	$(call METHOD_DIRCHECK,$(WORKINGDIR)/AngelAuraAmethyst.app/libs_caciocavallo)
@@ -351,6 +458,8 @@ payload: native dep_mg java jre assets
 	cp -R $(SOURCEDIR)/Natives/resources/en.lproj/LaunchScreen.storyboardc $(WORKINGDIR)/AngelAuraAmethyst.app/Base.lproj/ || exit 1
 	cp -R $(SOURCEDIR)/Natives/resources/* $(WORKINGDIR)/AngelAuraAmethyst.app/ || exit 1
 	cp $(WORKINGDIR)/*.dylib $(WORKINGDIR)/AngelAuraAmethyst.app/Frameworks/ || exit 1
+	mkdir -p $(WORKINGDIR)/AngelAuraAmethyst.app/Frameworks/lwjgl343
+	cp $(WORKINGDIR)/lwjgl343/*.dylib $(WORKINGDIR)/AngelAuraAmethyst.app/Frameworks/lwjgl343/ || exit 1
 	cp -R $(SOURCEDIR)/JavaApp/libs/others/* $(WORKINGDIR)/AngelAuraAmethyst.app/libs/ || exit 1
 	cp $(SOURCEDIR)/JavaApp/build/*.jar $(WORKINGDIR)/AngelAuraAmethyst.app/libs/ || exit 1
 	cp -R $(SOURCEDIR)/JavaApp/libs/caciocavallo/* $(WORKINGDIR)/AngelAuraAmethyst.app/libs_caciocavallo || exit 1
@@ -443,4 +552,4 @@ clean:
 
 		
 
-.PHONY: all clean check native java jre package dsym deploy help
+.PHONY: all clean check native java jre package dsym deploy help dep_mg dep_jna dep_sdl3 dep_lwjgl343

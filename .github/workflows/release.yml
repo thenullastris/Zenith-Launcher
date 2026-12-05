@@ -28,7 +28,7 @@ jobs:
           - platform: 2
             platform_name: ios
 
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - name: Checkout release source
@@ -40,7 +40,12 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Xcode Version
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+        run: |
+          if [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          else
+            echo "Xcode 15.4 not found; using the default toolchain"
+          fi
 
       - name: Setup JDK 8 (Zulu)
         uses: actions/setup-java@v5
@@ -50,13 +55,20 @@ jobs:
           java-version: '8'
           architecture: x64
 
+      - name: Setup JDK 21 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java-21
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
       - name: Install brew dependencies
         env:
           HOMEBREW_NO_REQUIRE_TAP_TRUST: 1
         run: |
           brew untap aws/tap 2>/dev/null || true
           brew update
-          brew install make wget ldid
+          brew install make wget ldid autoconf automake libtool ant
           sudo mkdir -p /usr/local/bin
           sudo ln -sf /opt/homebrew/bin/gmake /usr/local/bin/gmake
 
@@ -92,6 +104,7 @@ jobs:
           export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"
           export JAVA_HOME="$JDK_BASE_PATH"
           export BOOTJDK="$JDK_BASE_PATH/bin"
+          export LWJGL_JDK="${{ steps.setup-java-21.outputs.path }}"
           export SLIMMED=1
 
           export CODE_SIGNING_ALLOWED=NO

@@ -70,30 +70,62 @@
 + (void)tweakVersionJson:(NSMutableDictionary *)json {
     // Exclude some libraries
     for (NSMutableDictionary *library in json[@"libraries"]) {
-        library[@"skip"] = @(
-            // Exclude platform-dependant libraries
-            library[@"downloads"][@"classifiers"] != nil ||
-            library[@"natives"] != nil ||
-            // Exclude LWJGL libraries
-            [library[@"name"] hasPrefix:@"org.lwjgl"]
-        );
+        NSString *name = library[@"name"];
+        BOOL hasPlatformDownloads = (library[@"downloads"][@"classifiers"] != nil ||
+                                     library[@"natives"] != nil);
+        BOOL skip = hasPlatformDownloads;
 
-        NSString *versionStr = [library[@"name"] componentsSeparatedByString:@":"][2];
+        if ([name hasPrefix:@"org.lwjgl"]) {
+            NSArray<NSString *> *parts = [name componentsSeparatedByString:@":"];
+            int major = 0;
+            int minor = 0;
+            if (parts.count >= 3) {
+                NSArray<NSString *> *lwjglVer = [parts[2] componentsSeparatedByString:@"."];
+                if (lwjglVer.count >= 1) major = lwjglVer[0].intValue;
+                if (lwjglVer.count >= 2) minor = lwjglVer[1].intValue;
+            }
+            // A pure-Java LWJGL 3.4+ artifact may also advertise native
+            // classifiers; only an entry without a Java artifact (or an
+            // explicitly native artifact id) is a platform-only entry.
+            BOOL isNativeOnly = ([name containsString:@":natives-"] ||
+                                 [name containsString:@"-natives-"] ||
+                                 library[@"natives"] != nil ||
+                                 (library[@"downloads"][@"classifiers"] != nil &&
+                                  library[@"downloads"][@"artifact"] == nil));
+            // Keep the bundled LWJGL 3.3.3 for MC <= 1.21.x, but allow the
+            // pure-Java LWJGL 3.4+ JARs of MC 26.3+ to be downloaded.
+            if (isNativeOnly || major < 3 || (major == 3 && minor < 4)) {
+                skip = YES;
+            } else {
+                skip = NO;
+            }
+        }
+
+        library[@"skip"] = @(skip);
+
+        NSString *versionStr = [name componentsSeparatedByString:@":"][2];
         NSArray<NSString *> *version = [versionStr componentsSeparatedByString:@"."];
-        if ([library[@"name"] hasPrefix:@"net.java.dev.jna:jna:"]) {
+        if ([name hasPrefix:@"net.java.dev.jna:jna:"]) {
             // Special handling for LabyMod 1.8.9 and Forge 1.12.2(?)
-            // we have libjnidispatch 5.13.0 in Frameworks directory
-            uint32_t bundledVer = 5 << 16 | 13 << 8 | 0;
-            uint32_t requiredVer = (char)version[0].intValue << 16 | (char)version[1].intValue << 8 | (char)version[2].intValue;
-            if (requiredVer > bundledVer) {
-                NSLog(@"[MCDL] Warning: JNA version required by %@ is %@ > 5.13.0, skipping JNA replacement.", json[@"id"], versionStr);
+            // we have libjnidispatch 5.17.0 in Frameworks directory
+            uint32_t bundledVer = 5 << 16 | 17 << 8 | 0;
+            uint32_t requiredVer = 0;
+            if (version.count >= 3) {
+                requiredVer = ((uint32_t)version[0].intValue << 16)
+                            | ((uint32_t)version[1].intValue << 8)
+                            | ((uint32_t)version[2].intValue);
+            }
+            if (requiredVer >= bundledVer) {
+                if (requiredVer > bundledVer) {
+                    NSLog(@"[MCDL] Warning: JNA version required by %@ is %@ > 5.17.0, using the bundled libjnidispatch.dylib via jna.boot.library.path.", json[@"id"], versionStr);
+                }
                 continue;
             }
-            library[@"name"] = @"net.java.dev.jna:jna:5.13.0";
-            library[@"downloads"][@"artifact"][@"path"] = @"net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar";
-            library[@"downloads"][@"artifact"][@"url"] = @"https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar";
-            library[@"downloads"][@"artifact"][@"sha1"] = @"1200e7ebeedbe0d10062093f32925a912020e747";
-        } else if ([library[@"name"] hasPrefix:@"org.ow2.asm:asm-all:"]) {
+            library[@"name"] = @"net.java.dev.jna:jna:5.17.0";
+            library[@"downloads"][@"artifact"][@"path"] = @"net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar";
+            library[@"downloads"][@"artifact"][@"url"] = @"https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar";
+            [library[@"downloads"][@"artifact"] removeObjectForKey:@"sha1"];
+        } else if ([name hasPrefix:@"org.ow2.asm:asm-all:"]) {
             // Early versions of the ASM library get repalced with 5.0.4 because Pojav's LWJGL is compiled for
             // Java 8, which is not supported by old ASM versions. Mod loaders like Forge, which depend on this
             // library, often include lwjgl in their class transformations, which causes errors with old ASM versions.

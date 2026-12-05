@@ -1,0 +1,71 @@
+Zenith Launcher / Amethyst (iOS) changelog
+==========================================
+
+Target: Minecraft Java Edition 26.3+ on unjailbroken iPad (A16, arm64,
+iPadOS 27.2.1) with JIT (UniversalJIT26), while keeping MC 1.21.x (LWJGL
+3.3.3) fully functional.
+
+1. JNA 5.17.0 and code-signing-safe dispatch
+--------------------------------------------
+* Makefile: new `dep_jna` target clones java-native-access/jna at tag 5.17.0
+  and cross-compiles libffi + libjnidispatch.dylib for iOS arm64
+  (-sdk iphoneos, -miphoneos-version-min=16.0, install name
+  @rpath/libjnidispatch.dylib). JNI headers are generated with
+  `javac -source 8 -target 8 -h` (javah no longer exists in modern JDKs).
+  The dylib is built with JNA_JNI_VERSION="7.0.4" and
+  CHECKSUM="5fb98531302accd485c534c452dd952a" so the upstream 5.17.0
+  Java jar accepts the bundled binary.
+* MinecraftResourceUtils.m / Tools.java: the bundled JNA version threshold
+  is now 5.17.0. Older requirements are rewritten to jna:5.17.0
+  (repo1.maven.org), newer requirements are left alone and use the bundled
+  libjnidispatch.dylib.
+* JavaLauncher.m: passes -Djna.boot.library.path, -Djna.nosys=true,
+  -Djna.nounpack=true and -Djna.tmpdir so JNA never unpacks or dlopen()s
+  an unsigned copy at runtime.
+
+2. Version-aware LWJGL handling
+-------------------------------
+* MinecraftResourceUtils.m / Tools.java: `org.lwjgl` is no longer skipped
+  unconditionally. Native/classifier artifacts are skipped; pure-Java
+  LWJGL 3.4+ JARs are downloaded for MC 26.3+, while MC <= 1.21.x
+  (LWJGL 3.3.3) keeps using the bundled lwjgl.jar.
+* JavaLauncher.m: detects LWJGL 3.4+ from the version JSON and adds
+  -Dorg.lwjgl.librarypath=.../Frameworks/lwjgl343:.../Frameworks and
+  -Dorg.lwjgl.sdl.libname=SDL3. The classpath is enumerated explicitly and
+  excludes the bundled lwjgl.jar so it cannot shadow the 3.4.3 JARs.
+* PojavLauncher.java / UIKit.java: removed hard GLFW imports. GUI scale now
+  reads GLFW.mGLFWWindowWidth/Height reflectively and falls back to
+  cacio.managed.screensize when GLFW is not on the classpath.
+
+3. SDL3 + LWJGL 3.4.3 iOS arm64 natives and UIKit bridge
+--------------------------------------------------------
+* scripts/patch_sdl3_uikit.py: idempotently patches SDL3's UIKit backend
+  (window creation, EAGL context forwarding, Vulkan surface creation) to
+  reuse Amethyst's GameSurfaceView/CAMetalLayer and egl_bridge contexts via
+  dlsym(RTLD_DEFAULT, "pojavSDL_*").
+* scripts/patch_lwjgl3_ios.py: idempotently retargets LWJGL 3.4.3's
+  config/macos/build.xml to iphoneos, -miphoneos-version-min=16.0 and
+  arm64-apple-ios16.0.
+* Makefile: new `dep_sdl3` (SDL 3.4.22, shared, iOS arm64, @rpath) and
+  `dep_lwjgl343` (LWJGL 3.4.3 core/opengl/stb/vma for iOS arm64) targets.
+  The resulting dylibs are staged in Frameworks/ and Frameworks/lwjgl343/.
+* Natives/sdl_bridge.[hm]: exports pojavSDL_* surface, GL and input entry
+  points. Input is translated from GLFW keycodes/buttons/UTF-8 into SDL
+  events (key, text input, mouse motion/button, wheel, window resize).
+* Natives/input_bridge_v3.m: short-circuits its GLFW callback paths into the
+  SDL forwarders whenever SDL3 owns the active window.
+* Natives/CMakeLists.txt: includes depends/SDL3/include and builds
+  sdl_bridge.m into AngelAuraAmethyst.
+
+4. GitHub Actions
+-----------------
+* development.yml / release.yml: `macos-latest`, optional Xcode 15.4,
+  Zulu JDK 8 (boot JDK) plus Zulu JDK 21 (LWJGL build JDK), and the
+  autoconf/automake/libtool/ant toolchain.
+* development.yml: new "Verify iOS arm64 Frameworks" step validates every
+  bundled dylib with file, vtool -show-build (platform IOS/2) and otool -L
+  (no /opt/homebrew or /usr/local linkage).
+
+Build: Actions -> Development build -> Run workflow. The unsigned IPA is
+uploaded as com.thenullastris.zenithlauncher-ios (and the TrollStore build
+as com.thenullastris.zenithlauncher-ios-trollstore).

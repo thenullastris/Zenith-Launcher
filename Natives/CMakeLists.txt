@@ -27,6 +27,7 @@ include_directories(
   "external/ballpa1n"
   "external/ballpa1n/wrapped"
   "external/mach"
+  "../depends/SDL3/include"
 )
 
 # For cacio support library
@@ -235,6 +236,7 @@ add_executable(AngelAuraAmethyst
    egl_bridge.m
    ZinkConfig.m
    input_bridge_v3.m
+  sdl_bridge.m
   ios_uikit_bridge.m
   utils.m
 )

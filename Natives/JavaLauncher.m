@@ -347,6 +347,31 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
         NSLog(@"[DyldLVBypass] Hook disabled! Loading unsigned dylib will cause code signature error.");
     }
 
+    BOOL usesLWJGL34Plus = NO;
+    if ([launchTarget isKindOfClass:NSDictionary.class]) {
+        for (NSDictionary *library in launchTarget[@"libraries"]) {
+            NSString *name = library[@"name"];
+            if (![name isKindOfClass:NSString.class] || ![name hasPrefix:@"org.lwjgl:"]) {
+                continue;
+            }
+            NSArray<NSString *> *parts = [name componentsSeparatedByString:@":"];
+            if (parts.count < 3) {
+                continue;
+            }
+            NSArray<NSString *> *lwjglVer = [parts[2] componentsSeparatedByString:@"."];
+            if (lwjglVer.count < 2) {
+                continue;
+            }
+            int lwjglMajor = lwjglVer[0].intValue;
+            int lwjglMinor = lwjglVer[1].intValue;
+            if (lwjglMajor > 3 || (lwjglMajor == 3 && lwjglMinor >= 4)) {
+                usesLWJGL34Plus = YES;
+                break;
+            }
+        }
+    }
+    NSLog(@"[JavaLauncher] LWJGL 3.4+ launch path: %@", usesLWJGL34Plus ? @"YES" : @"NO");
+
     int allocmem;
     if (getPrefBool(@"java.auto_ram")) {
         CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
@@ -376,6 +401,10 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
     margv[++margc] = "-Xms128M";
     margv[++margc] = [NSString stringWithFormat:@"-Xmx%dM", allocmem].UTF8String;
     margv[++margc] = [NSString stringWithFormat:@"-Djava.library.path=%@/Frameworks", NSBundle.mainBundle.bundlePath].UTF8String;
+    margv[++margc] = [NSString stringWithFormat:@"-Djna.boot.library.path=%@/Frameworks", NSBundle.mainBundle.bundlePath].UTF8String;
+    margv[++margc] = "-Djna.nosys=true";
+    margv[++margc] = "-Djna.nounpack=true";
+    margv[++margc] = [NSString stringWithFormat:@"-Djna.tmpdir=%@", NSTemporaryDirectory()].UTF8String;
     margv[++margc] = [NSString stringWithFormat:@"-Duser.dir=%@", gameDir].UTF8String;
     margv[++margc] = [NSString stringWithFormat:@"-Duser.home=%s", getenv("POJAV_HOME")].UTF8String;
     margv[++margc] = [NSString stringWithFormat:@"-Duser.timezone=%@", NSTimeZone.localTimeZone.name].UTF8String;
@@ -443,6 +472,13 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
     // so the result is libspirv-cross-c-shared.0.dylib (not
     // liblibspirv-cross-c-shared.0.dylib.dylib).
     margv[++margc] = "-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared.0";
+
+    if (usesLWJGL34Plus) {
+        // LWJGL 3.4+ ships native binaries that we built for iOS arm64 and
+        // placed inside Frameworks/lwjgl343. The SDL3 backend is also new.
+        margv[++margc] = [NSString stringWithFormat:@"-Dorg.lwjgl.librarypath=%@/Frameworks/lwjgl343:%@/Frameworks", NSBundle.mainBundle.bundlePath, NSBundle.mainBundle.bundlePath].UTF8String;
+        margv[++margc] = "-Dorg.lwjgl.sdl.libname=SDL3";
+    }
 
     NSString *librariesPath = [NSString stringWithFormat:@"%@/libs", NSBundle.mainBundle.bundlePath];
     margv[++margc] = [NSString stringWithFormat:@"-javaagent:%@/patchjna_agent.jar=", librariesPath].UTF8String;
@@ -555,7 +591,25 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
     init_loadCustomJvmFlags(&margc, (const char **)margv);
     NSLog(@"[Init] Found JLI lib");
 
-    NSString *classpath = [NSString stringWithFormat:@"%@/*", librariesPath];
+    NSString *classpath;
+    if (usesLWJGL34Plus) {
+        // The bundled lwjgl.jar shadows the downloaded LWJGL 3.4+ JARs, so
+        // enumerate every other jar explicitly.
+        NSMutableArray<NSString *> *classpathJars = [NSMutableArray array];
+        NSArray<NSString *> *libraryFiles = [fm contentsOfDirectoryAtPath:librariesPath error:nil];
+        for (NSString *file in libraryFiles) {
+            if (![file hasSuffix:@".jar"]) {
+                continue;
+            }
+            if ([file isEqualToString:@"lwjgl.jar"]) {
+                continue;
+            }
+            [classpathJars addObject:[librariesPath stringByAppendingPathComponent:file]];
+        }
+        classpath = [classpathJars componentsJoinedByString:@":"];
+    } else {
+        classpath = [NSString stringWithFormat:@"%@/*", librariesPath];
+    }
     if (launchJar) {
         classpath = [classpath stringByAppendingFormat:@":%@", launchTarget];
     }
