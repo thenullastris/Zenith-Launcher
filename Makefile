@@ -353,7 +353,8 @@ dep_jna:
 		CPPFLAGS="-DFFI_MMAP_EXEC_WRIT" \
 		LDFLAGS="-arch arm64 -miphoneos-version-min=16.0 -isysroot $(SDKPATH)" \
 		$(SOURCEDIR)/depends/jna-5.17.0/native/libffi/configure \
-		--host=aarch64-apple-darwin --enable-static --disable-shared --disable-docs
+		--build=x86_64-apple-darwin --host=aarch64-apple-darwin \
+		--enable-static --disable-shared --disable-docs
 	$(MAKE) -C $(WORKINGDIR)/jna/libffi -j$(JOBS)
 	rm -rf $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
 	mkdir -p $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
@@ -402,7 +403,33 @@ dep_sdl3:
 	install_name_tool -id @rpath/libSDL3.dylib $(WORKINGDIR)/libSDL3.dylib
 	echo '[Amethyst v$(VERSION)] dep_sdl3 - end'
 
-dep_lwjgl343: dep_jna
+# LWJGL 3.4.3 links its core library against libffi 3.8.0 and uses APIs
+# (ffi_call_plan_*, ffi_get_default_abi, ffi_get_closure_size, ...) that do not
+# exist in the older libffi bundled with JNA. Build a matching iOS arm64
+# libffi 3.8.0 instead of reusing JNA's 3.4.4 copy.
+LIBFFI_VERSION ?= 3.8.0
+
+dep_libffi:
+	echo '[Amethyst v$(VERSION)] dep_libffi - start'
+	if [ ! -d $(SOURCEDIR)/depends/libffi-$(LIBFFI_VERSION) ]; then \
+		mkdir -p $(SOURCEDIR)/depends; \
+		wget -q 'https://github.com/libffi/libffi/releases/download/v$(LIBFFI_VERSION)/libffi-$(LIBFFI_VERSION).tar.gz' -O $(SOURCEDIR)/depends/libffi-$(LIBFFI_VERSION).tar.gz; \
+		tar xzf $(SOURCEDIR)/depends/libffi-$(LIBFFI_VERSION).tar.gz -C $(SOURCEDIR)/depends; \
+	fi
+	mkdir -p $(WORKINGDIR)/libffi-ios
+	if [ ! -f $(WORKINGDIR)/libffi-ios/Makefile ]; then \
+		cd $(WORKINGDIR)/libffi-ios && unset MACOSX_DEPLOYMENT_TARGET && \
+			CC="$(shell xcrun --sdk iphoneos --find clang)" \
+			CFLAGS="-arch arm64 -miphoneos-version-min=16.0 -isysroot $(SDKPATH) -O2 -fPIC" \
+			LDFLAGS="-arch arm64 -miphoneos-version-min=16.0 -isysroot $(SDKPATH)" \
+			$(SOURCEDIR)/depends/libffi-$(LIBFFI_VERSION)/configure \
+			--build=x86_64-apple-darwin --host=aarch64-apple-darwin \
+			--enable-static --disable-shared --disable-docs --disable-multi-os-directory; \
+	fi
+	$(MAKE) -C $(WORKINGDIR)/libffi-ios -j$(JOBS)
+	echo '[Amethyst v$(VERSION)] dep_libffi - end'
+
+dep_lwjgl343: dep_libffi
 	echo '[Amethyst v$(VERSION)] dep_lwjgl343 - start'
 	if [ ! -d $(SOURCEDIR)/depends/lwjgl-3.4.3/.git ]; then \
 		rm -rf $(SOURCEDIR)/depends/lwjgl-3.4.3; \
@@ -417,10 +444,10 @@ dep_lwjgl343: dep_jna
 		LWJGL_BUILD_ARCH=arm64 \
 		ant compile-templates
 	# LWJGL links its core library against a prebuilt libffi.a, but no iOS
-	# build is published. Reuse the iOS arm64 libffi.a already built for JNA
+	# build is published. Use the matching iOS arm64 libffi 3.8.0 built above
 	# and keep the build offline so the downloader does not replace it.
 	mkdir -p $(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native/macos/arm64/org/lwjgl
-	cp $(WORKINGDIR)/jna/libffi/.libs/libffi.a \
+	cp $(WORKINGDIR)/libffi-ios/.libs/libffi.a \
 		$(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native/macos/arm64/org/lwjgl/libffi.a
 	cd $(SOURCEDIR)/depends/lwjgl-3.4.3 && unset MACOSX_DEPLOYMENT_TARGET && \
 		JAVA_HOME="$(or $(LWJGL_JDK),$(JAVA_HOME))" \
@@ -552,4 +579,4 @@ clean:
 
 		
 
-.PHONY: all clean check native java jre package dsym deploy help dep_mg dep_jna dep_sdl3 dep_lwjgl343
+.PHONY: all clean check native java jre package dsym deploy help dep_mg dep_jna dep_sdl3 dep_libffi dep_lwjgl343

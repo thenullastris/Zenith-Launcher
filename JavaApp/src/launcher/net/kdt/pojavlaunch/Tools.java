@@ -293,10 +293,13 @@ public final class Tools {
                 if (jnaMajor > 5 || (jnaMajor == 5 && jnaMinor >= 17)) continue;
                 //System.out.println("Library " + libItem.name + " has been changed to version 5.17.0");
                 
-createLibraryInfo(libItem);
+                createLibraryInfo(libItem);
                 libItem.name = "net.java.dev.jna:jna:5.17.0";
                 libItem.downloads.artifact.path = "net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar";
                 libItem.downloads.artifact.url = "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar";
+                // The original entry may carry the checksum of the JNA version
+                // it was written for; drop it so the replacement JAR downloads.
+                libItem.downloads.artifact.sha1 = null;
             } else if (libItem.name.startsWith("org.ow2.asm:asm-all:")) {
                 if(Integer.parseInt(version[0]) >= 5) continue;
                 //System.out.println("Library " + libItem.name + " has been changed to version 5.0.4");

@@ -8,7 +8,9 @@ jobs:
     name: Development build
     # Build on the current macOS runner image; Xcode 15.4 is optional.
     runs-on: macos-latest
-    timeout-minutes: 20
+    # Building SDL3, LWJGL 3.4.3 and MobileGlues from source needs more than
+    # the old 20 minute budget.
+    timeout-minutes: 120
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -76,6 +78,7 @@ jobs:
       - name: Build sideload IPA & TrollStore tIPA
         shell: bash
         run: |
+          set -eo pipefail
           echo '#import <mach/mach.h>' | cat - Natives/JavaLauncher.m > temp && mv temp Natives/JavaLauncher.m
           JDK_BASE_PATH="${{ steps.setup-java.outputs.path }}"
           export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"

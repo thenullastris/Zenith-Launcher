@@ -137,6 +137,25 @@ WINDOW_PIXEL_SIZE_BODY = r'''        /* AMETHYST_SDL3_IOS_PATCH_BEGIN */
         /* AMETHYST_SDL3_IOS_PATCH_END */
 '''
 
+DESTROY_GUARD_MARKER = "AMETHYST_SDL3_IOS_DESTROY_GUARD_BEGIN"
+
+DESTROY_GUARD_BODY = r'''            /* AMETHYST_SDL3_IOS_DESTROY_GUARD_BEGIN */
+            /* Bridge windows reuse the launcher's UIWindow and never create a
+             * view controller of their own. Do not detach or hide the
+             * launcher's window when SDL tears the game window down. */
+            if (data.viewcontroller == nil) {
+                CFRelease(window->internal);
+                window->internal = NULL;
+                return;
+            }
+            /* AMETHYST_SDL3_IOS_DESTROY_GUARD_END */
+'''
+
+DESTROY_GUARD_ANCHOR = (
+    "            SDL_UIKitWindowData *data = (__bridge SDL_UIKitWindowData *)window->internal;\n"
+    "            NSArray *views = nil;\n"
+)
+
 GL_HELPERS = r'''/* AMETHYST_SDL3_IOS_PATCH_BEGIN */
 /*
  * Amethyst/Pojav bridge: forward EAGL context management to the launcher's
@@ -216,7 +235,17 @@ def _inject(text, anchor, payload, where="after", context=""):
 def patch_uikitwindow(path):
     text = path.read_text(encoding="utf-8")
     if MARKER in text:
-        print("[patch_sdl3_uikit] %s: already patched" % path.name)
+        if DESTROY_GUARD_MARKER not in text:
+            text = _inject(
+                text,
+                DESTROY_GUARD_ANCHOR,
+                DESTROY_GUARD_BODY,
+                context=" (UIKit_DestroyWindow)",
+            )
+            path.write_text(text, encoding="utf-8")
+            print("[patch_sdl3_uikit] %s: added destroy guard" % path.name)
+        else:
+            print("[patch_sdl3_uikit] %s: already patched" % path.name)
         return False
 
     text = _inject(
@@ -236,6 +265,12 @@ def patch_uikitwindow(path):
         "void UIKit_GetWindowSizeInPixels(SDL_VideoDevice *_this, SDL_Window *window, int *w, int *h)\n{\n    @autoreleasepool {\n",
         WINDOW_PIXEL_SIZE_BODY,
         context=" (UIKit_GetWindowSizeInPixels)",
+    )
+    text = _inject(
+        text,
+        DESTROY_GUARD_ANCHOR,
+        DESTROY_GUARD_BODY,
+        context=" (UIKit_DestroyWindow)",
     )
     path.write_text(text, encoding="utf-8")
     print("[patch_sdl3_uikit] %s: patched" % path.name)
