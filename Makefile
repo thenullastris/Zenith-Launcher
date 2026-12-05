@@ -436,16 +436,17 @@ dep_lwjgl343: dep_libffi
 	# LWJGL links its core library against a prebuilt libffi.a, but no iOS
 	# build is published. Use the matching iOS arm64 libffi 3.8.0 built above
 	# and keep the build offline so the downloader does not replace it.
-	mkdir -p $(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native/macos/arm64/org/lwjgl
+	# LWJGL's ${lib.native} is bin/libs/native/$(platform)/$(arch), not lib/native.
+	mkdir -p $(SOURCEDIR)/depends/lwjgl-3.4.3/bin/libs/native/macos/arm64/org/lwjgl
 	cp $(WORKINGDIR)/libffi-ios/.libs/libffi.a \
-		$(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native/macos/arm64/org/lwjgl/libffi.a
+		$(SOURCEDIR)/depends/lwjgl-3.4.3/bin/libs/native/macos/arm64/org/lwjgl/libffi.a
 	cd $(SOURCEDIR)/depends/lwjgl-3.4.3 && unset MACOSX_DEPLOYMENT_TARGET && \
 		JAVA_HOME="$(or $(LWJGL_JDK),$(JAVA_HOME))" \
 		PATH="$(or $(LWJGL_JDK),$(JAVA_HOME))/bin:$$PATH" \
 		LWJGL_BUILD_ARCH=arm64 \
 		ant compile-native -Dmodule.list=$(LWJGL343_MODULES) -Dbuild.offline=true $(LWJGL343_BINDING_FLAGS)
 	for lib in liblwjgl.dylib liblwjgl_opengl.dylib liblwjgl_stb.dylib liblwjgl_vma.dylib; do \
-		src=$$(find $(SOURCEDIR)/depends/lwjgl-3.4.3/lib/native -name "$$lib" | head -1); \
+		src=$$(find $(SOURCEDIR)/depends/lwjgl-3.4.3/bin/libs/native -name "$$lib" | head -1); \
 		if [ -z "$$src" ]; then echo "Missing $$lib"; exit 1; fi; \
 		cp "$$src" $(WORKINGDIR)/lwjgl343/; \
 		install_name_tool -id "@rpath/$$lib" $(WORKINGDIR)/lwjgl343/$$lib; \
