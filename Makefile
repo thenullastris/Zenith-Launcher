@@ -1,5 +1,6 @@
 SHELL := /bin/bash
 .SHELLFLAGS = -ec
+unexport MACOSX_DEPLOYMENT_TARGET
 # Use `make VERBOSE=1` to print commands.
 $(VERBOSE).SILENT:
 
@@ -236,6 +237,8 @@ ifndef SDKPATH
 $(error You need to specify SDKPATH to the path of iPhoneOS.sdk. The SDK version should be 14.0 or newer.)
 endif
 
+# The aggregate target runs clean before any build prerequisite.
+.NOTPARALLEL: all
 all: clean native java jre assets payload package dsym
 
 help:
@@ -266,14 +269,14 @@ check:
 native: dep_mg dep_jna dep_sdl3
 	echo '[Amethyst v$(VERSION)] native - start'
 	mkdir -p $(WORKINGDIR)
-	cd $(WORKINGDIR) && cmake \
+	cd $(WORKINGDIR) && unset MACOSX_DEPLOYMENT_TARGET && cmake \
 		-DCMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE) \
 		-DCMAKE_CROSSCOMPILING=true \
-		-DCMAKE_SYSTEM_NAME=Darwin \
+		-DCMAKE_SYSTEM_NAME=iOS \
 		-DCMAKE_SYSTEM_PROCESSOR=aarch64 \
 		-DCMAKE_OSX_SYSROOT="$(SDKPATH)" \
 		-DCMAKE_OSX_ARCHITECTURES=arm64 \
-		-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+		-DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
 		-DCMAKE_C_FLAGS="-arch arm64" \
 		-DCONFIG_BRANCH="$(BRANCH)" \
 		-DCONFIG_COMMIT="$(COMMIT)" \
@@ -287,7 +290,7 @@ native: dep_mg dep_jna dep_sdl3
 
 java:
 	echo '[Amethyst v$(VERSION)] java - start'
-	$(MAKE) -C JavaApp -j$(JOBS) BOOTJDK=$(BOOTJDK)
+	$(MAKE) -C JavaApp BOOTJDK=$(BOOTJDK)
 	echo '[Amethyst v$(VERSION)] java - end'
 
 jre: native
@@ -319,14 +322,14 @@ jre: native
  dep_mg:
 	echo '[Amethyst v$(VERSION)] dep_mg - start'
 	mkdir -p $(WORKINGDIR)/mobileglues
-	cd $(WORKINGDIR)/mobileglues && cmake \
+	cd $(WORKINGDIR)/mobileglues && unset MACOSX_DEPLOYMENT_TARGET && cmake \
 		-DMACOS="1" \
 		-DCMAKE_CROSSCOMPILING=true \
-		-DCMAKE_SYSTEM_NAME=Darwin \
+		-DCMAKE_SYSTEM_NAME=iOS \
 		-DCMAKE_SYSTEM_PROCESSOR=aarch64 \
 		-DCMAKE_OSX_SYSROOT="$(SDKPATH)" \
 		-DCMAKE_OSX_ARCHITECTURES=arm64 \
-		-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+		-DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
 		-DCMAKE_C_FLAGS="-arch arm64" \
 		-DSPIRV_CROSS_SHARED="ON" \
 $(SOURCEDIR)/Natives/external/MobileGlues/src/main/cpp/
@@ -336,26 +339,15 @@ $(SOURCEDIR)/Natives/external/MobileGlues/src/main/cpp/
 	cp $(WORKINGDIR)/mobileglues/libspirv-cross*.dylib $(WORKINGDIR)/ 2>/dev/null || true
 	echo '[Amethyst v$(VERSION)] dep_mg - end'
 
-dep_jna:
+dep_jna: dep_libffi
 	echo '[Amethyst v$(VERSION)] dep_jna - start'
 	mkdir -p $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
 	if [ ! -d $(SOURCEDIR)/depends/jna-5.17.0/.git ]; then \
 		rm -rf $(SOURCEDIR)/depends/jna-5.17.0; \
 		git clone --depth 1 --branch 5.17.0 https://github.com/java-native-access/jna.git $(SOURCEDIR)/depends/jna-5.17.0; \
 	fi
-	if [ ! -f $(SOURCEDIR)/depends/jna-5.17.0/native/libffi/configure ]; then \
-		cd $(SOURCEDIR)/depends/jna-5.17.0/native/libffi && /bin/sh autogen.sh; \
-	fi
-	mkdir -p $(WORKINGDIR)/jna/libffi
-	cd $(WORKINGDIR)/jna/libffi && unset MACOSX_DEPLOYMENT_TARGET && \
-		CC="$(shell xcrun --sdk iphoneos --find clang)" \
-		CFLAGS="-arch arm64 -miphoneos-version-min=16.0 -isysroot $(SDKPATH) -O2 -DFFI_MMAP_EXEC_WRIT" \
-		CPPFLAGS="-DFFI_MMAP_EXEC_WRIT" \
-		LDFLAGS="-arch arm64 -miphoneos-version-min=16.0 -isysroot $(SDKPATH)" \
-		$(SOURCEDIR)/depends/jna-5.17.0/native/libffi/configure \
-		--build=x86_64-apple-darwin --host=aarch64-apple-darwin \
-		--enable-static --disable-shared --disable-docs
-	$(MAKE) -C $(WORKINGDIR)/jna/libffi -j$(JOBS)
+	# Use the same headers and archive as LWJGL. libffi 3.8.0 includes the
+	# upstream Mach-O CFI label fix (#857), without disabling unwind metadata.
 	rm -rf $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
 	mkdir -p $(WORKINGDIR)/jna/headers $(WORKINGDIR)/jna/classes
 	$(BOOTJDK)/javac -source 8 -target 8 -h $(WORKINGDIR)/jna/headers -d $(WORKINGDIR)/jna/classes $$(find $(SOURCEDIR)/depends/jna-5.17.0/src/com/sun/jna -name '*.java')
@@ -366,12 +358,12 @@ dep_jna:
 		-DJNA_JNI_VERSION='"7.0.4"' -DCHECKSUM='"5fb98531302accd485c534c452dd952a"' \
 		-I$(SOURCEDIR)/Natives \
 		-I$(WORKINGDIR)/jna/headers \
-		-I$(WORKINGDIR)/jna/libffi/include \
-		-I$(WORKINGDIR)/jna/libffi \
+		-I$(WORKINGDIR)/libffi-ios/include \
+		-I$(WORKINGDIR)/libffi-ios \
 		-I$(SOURCEDIR)/depends/jna-5.17.0/native \
 		$(SOURCEDIR)/depends/jna-5.17.0/native/dispatch.c \
 		$(SOURCEDIR)/depends/jna-5.17.0/native/callback.c \
-		$(WORKINGDIR)/jna/libffi/.libs/libffi.a \
+		$(WORKINGDIR)/libffi-ios/.libs/libffi.a \
 		-framework Foundation \
 		-o $(WORKINGDIR)/libjnidispatch.dylib
 	echo '[Amethyst v$(VERSION)] dep_jna - end'
@@ -395,7 +387,7 @@ dep_sdl3:
 		-DSDL_TEST_LIBRARY=OFF \
 		-DSDL_TESTS=OFF \
 		-DSDL_EXAMPLES=OFF \
-		-DSDL_DISABLE_INSTALL=ON \
+		-DSDL_INSTALL=OFF \
 		-DCMAKE_INSTALL_NAME_DIR="@rpath" \
 		$(SOURCEDIR)/depends/SDL3
 	cmake --build $(WORKINGDIR)/sdl3-build --config RelWithDebInfo -j$(JOBS)
@@ -403,10 +395,8 @@ dep_sdl3:
 	install_name_tool -id @rpath/libSDL3.dylib $(WORKINGDIR)/libSDL3.dylib
 	echo '[Amethyst v$(VERSION)] dep_sdl3 - end'
 
-# LWJGL 3.4.3 links its core library against libffi 3.8.0 and uses APIs
-# (ffi_call_plan_*, ffi_get_default_abi, ffi_get_closure_size, ...) that do not
-# exist in the older libffi bundled with JNA. Build a matching iOS arm64
-# libffi 3.8.0 instead of reusing JNA's 3.4.4 copy.
+# Shared iOS libffi for JNA and LWJGL. Version 3.8.0 provides LWJGL's
+# ffi_call_plan_* APIs and fixes Mach-O CFI label ordering for modern Clang.
 LIBFFI_VERSION ?= 3.8.0
 
 dep_libffi:
@@ -426,7 +416,7 @@ dep_libffi:
 			--build=x86_64-apple-darwin --host=aarch64-apple-darwin \
 			--enable-static --disable-shared --disable-docs --disable-multi-os-directory; \
 	fi
-	$(MAKE) -C $(WORKINGDIR)/libffi-ios -j$(JOBS)
+	$(MAKE) -C $(WORKINGDIR)/libffi-ios
 	echo '[Amethyst v$(VERSION)] dep_libffi - end'
 
 dep_lwjgl343: dep_libffi
