@@ -20,6 +20,7 @@
 #include "jni.h"
 #include "glfw_keycodes.h"
 #include "ios_uikit_bridge.h"
+#include "sdl_bridge.h"
 #include "utils.h"
 
 #include "JavaLauncher.h"
@@ -445,6 +446,10 @@ void CallbackBridge_nativeSetInputReady(BOOL inputReady) {
 }
 
 BOOL CallbackBridge_nativeSendChar(jchar codepoint /* jint codepoint */) {
+    if (pojavSDL_isActive()) {
+        pojavSDL_sendChar((uint32_t) codepoint);
+        return YES;
+    }
     if (GLFW_invoke_Char && isInputReady) {
         if (isUseStackQueueCall) {
             sendData(EVENT_TYPE_CHAR, codepoint, 0, 0, 0);
@@ -458,6 +463,10 @@ BOOL CallbackBridge_nativeSendChar(jchar codepoint /* jint codepoint */) {
 }
 
 BOOL CallbackBridge_nativeSendCharMods(jchar codepoint, int mods) {
+    if (pojavSDL_isActive()) {
+        pojavSDL_sendCharMods((uint32_t) codepoint, mods);
+        return YES;
+    }
     // NSLog(@"[KeyboardDebug] Bridge: Got character code=%d, modifiers=%d", codepoint, mods);
     // NSLog(@"[KeyboardDebug] Bridge: Game status: GLFW_invoke_CharMods=%p, GLFW_invoke_Char=%p, isInputReady=%d", 
     //      GLFW_invoke_CharMods, GLFW_invoke_Char, isInputReady);
@@ -489,6 +498,33 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendCursorEnter(
 }
 */
 void CallbackBridge_nativeSendCursorPos(char event, CGFloat x, CGFloat y) {
+    if (pojavSDL_isActive()) {
+        switch (event) {
+            case ACTION_DOWN:
+            case ACTION_UP:
+                cursorX = x;
+                cursorY = y;
+                break;
+
+            case ACTION_MOVE:
+                if (isGrabbing) {
+                    cursorX += x - cLastX;
+                    cursorY += y - cLastY;
+                } else {
+                    cursorX = x;
+                    cursorY = y;
+                }
+                break;
+
+            case ACTION_MOVE_MOTION:
+                cursorX += x;
+                cursorY += y;
+                break;
+        }
+        pojavSDL_sendCursorPos((double) cursorX, (double) cursorY);
+        return;
+    }
+
     if (!GLFW_invoke_CursorPos || !isInputReady) return;
 
     switch (event) {
@@ -552,6 +588,10 @@ char getKeyModifiers(int key, int action) {
 }
 
 void CallbackBridge_nativeSendKey(int key, int scancode, int action, int mods) {
+    if (pojavSDL_isActive()) {
+        pojavSDL_sendKey(key, scancode, action, mods);
+        return;
+    }
     if (GLFW_invoke_Key && isInputReady) {
         keyDownBuffer[MAX(0, key-31)]=(jbyte)action;
         if (mods == 0) {
@@ -574,6 +614,10 @@ void CallbackBridge_nativeSendKey(int key, int scancode, int action, int mods) {
 }
 
 void CallbackBridge_nativeSendMouseButton(int button, int action, int mods) {
+    if (pojavSDL_isActive()) {
+        pojavSDL_sendMouseButton(button, action, mods);
+        return;
+    }
     if (isInputReady) {
         if (button == -1) {
         } else if (GLFW_invoke_MouseButton) {
@@ -593,6 +637,11 @@ void CallbackBridge_nativeSendMouseButton(int button, int action, int mods) {
 void CallbackBridge_nativeSendScreenSize(int width, int height) {
     windowWidth = width;
     windowHeight = height;
+
+    if (pojavSDL_isActive()) {
+        pojavSDL_sendScreenSize(width, height);
+        return;
+    }
     
     if (isInputReady) {
         if (GLFW_invoke_FramebufferSize) {
@@ -615,6 +664,10 @@ void CallbackBridge_nativeSendScreenSize(int width, int height) {
 }
 
 void CallbackBridge_nativeSendScroll(CGFloat xoffset, CGFloat yoffset) {
+    if (pojavSDL_isActive()) {
+        pojavSDL_sendScroll((double) xoffset, (double) yoffset);
+        return;
+    }
     if (GLFW_invoke_Scroll && isInputReady) {
         if (isUseStackQueueCall) {
             sendDataFloat(EVENT_TYPE_SCROLL, xoffset, yoffset, 0, 0);

@@ -6,9 +6,11 @@ on:
 jobs:
   build:
     name: Development build
-    # FIXED: Restored fast macos-14 runner execution scope
-    runs-on: macos-14
-    timeout-minutes: 20
+    # Build on the current macOS runner image; Xcode 15.4 is optional.
+    runs-on: macos-latest
+    # Building SDL3, LWJGL 3.4.3 and MobileGlues from source needs more than
+    # the old 20 minute budget.
+    timeout-minutes: 120
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -16,7 +18,12 @@ jobs:
           submodules: recursive
 
       - name: Set up Xcode Version
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+        run: |
+          if [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          else
+            echo "Xcode 15.4 not found; using the default toolchain"
+          fi
 
       # provision the stable zulu jdk 8 runtime environment as structured in the upstream core
       # FIXED: Added the mandatory hyphen (-) and architecture restriction to ensure Rosetta 2 compatibility
@@ -28,6 +35,14 @@ jobs:
           java-version: '8'
           architecture: x64
 
+      # JDK 21 is required by the LWJGL 3.4.3 native build (Gradle/ant toolchain).
+      - name: Setup JDK 21 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java-21
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
       # initialize essential building and packaging utilities via homebrew infrastructure
       - name: Install brew dependencies
         env:
@@ -35,7 +50,7 @@ jobs:
         run: |
           brew untap aws/tap 2>/dev/null || true
           brew update
-          brew install make wget ldid
+          brew install make wget ldid autoconf automake libtool ant
           sudo mkdir -p /usr/local/bin
           # map the gmake binary symlink seamlessly across the target build runner paths
           sudo ln -sf /opt/homebrew/bin/gmake /usr/local/bin/gmake
@@ -43,8 +58,12 @@ jobs:
         id: cache-jres
         uses: actions/cache@v5
         with:
-          path: depends/
-          key: amethyst-jres-v1
+          path: |
+            depends/java-8-openjdk
+            depends/java-17-openjdk
+            depends/java-21-openjdk
+            depends/java-25-openjdk
+          key: amethyst-ios-runtimes-v2
 
       # resolve and inject core environmental paths and flags directly into the global execution scope
       - name: Resolve env (paths, SDK)
@@ -63,31 +82,39 @@ jobs:
       - name: Build sideload IPA & TrollStore tIPA
         shell: bash
         run: |
-          echo '#import <mach/mach.h>' | cat - Natives/JavaLauncher.m > temp && mv temp Natives/JavaLauncher.m
+          set -euo pipefail
+          unset MACOSX_DEPLOYMENT_TARGET
           JDK_BASE_PATH="${{ steps.setup-java.outputs.path }}"
           export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"
           export JAVA_HOME="$JDK_BASE_PATH"
           export BOOTJDK="$JDK_BASE_PATH/bin"
+          export LWJGL_JDK="${{ steps.setup-java-21.outputs.path }}"
           
           export CODE_SIGNING_ALLOWED=NO
           export CODE_SIGNING_REQUIRED=NO
           export CODE_SIGN_IDENTITY=""
           
           # FIXED: Added -Wno-error=int-to-pointer-cast to prevent 64-bit casting warnings from crashing the compiler
-          export CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast $CFLAGS"
-          export CXXFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast $CXXFLAGS"
+          export CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast ${CFLAGS:-}"
+          export CXXFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast ${CXXFLAGS:-}"
           
           SIGN_FLAGS="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="
           # Only run package (removed dsym and slimmed)
-          gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2 $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
-          
-          gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2 TROLLSTORE_JIT_ENT=1 $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
+          gmake -j"$(sysctl -n hw.ncpu)" package PLATFORM=2 $SIGN_FLAGS 2>&1 | tee build-sideload.log
+
+          gmake -j"$(sysctl -n hw.ncpu)" package PLATFORM=2 TROLLSTORE_JIT_ENT=1 $SIGN_FLAGS 2>&1 | tee build-trollstore.log
+
+      - name: Verify iOS arm64 Frameworks (otool -L & vtool)
+        shell: bash
+        run: |
+          bash scripts/verify_ios_frameworks.sh artifacts/Payload/AngelAuraAmethyst.app/Frameworks
+
       - name: List artifacts
         if: always()
         run: ls -la artifacts/ || true
 
       - name: Upload TrollStore tIPA (full)
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v6
         with:
           name: com.thenullastris.zenithlauncher-ios-trollstore
@@ -97,7 +124,7 @@ jobs:
           compression-level: 0
 
       - name: Upload regular IPA (full)
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v6
         with:
           name: com.thenullastris.zenithlauncher-ios
@@ -113,6 +140,9 @@ jobs:
         with:
           name: build-logs
           path: |
+            build-*.log
+            Natives/build/**/config.log
+            Natives/build/**/CMakeFiles/CMakeConfigureLog.yaml
             Natives/build/CMakeFiles/CMakeOutput.log
             Natives/build/CMakeFiles/CMakeError.log
           if-no-files-found: ignore

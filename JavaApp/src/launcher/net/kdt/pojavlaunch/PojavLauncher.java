@@ -6,9 +6,6 @@ import java.lang.reflect.Field;
 import java.util.*;
 import java.util.concurrent.*;
 
-import org.lwjgl.glfw.CallbackBridge;
-import org.lwjgl.glfw.GLFW;
-
 import net.kdt.pojavlaunch.uikit.*;
 import net.kdt.pojavlaunch.utils.*;
 import net.kdt.pojavlaunch.value.*;

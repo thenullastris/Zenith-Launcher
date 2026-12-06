@@ -28,19 +28,24 @@ jobs:
           - platform: 2
             platform_name: ios
 
-    runs-on: macos-14
-    timeout-minutes: 60
+    runs-on: macos-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout release source
         uses: actions/checkout@v5
         with:
           # Build exactly the commit selected by the release tag.
-          ref: ${{ github.event.release.tag_name || github.ref }}
+          ref: ${{ github.event.release.tag_name || inputs.release_tag }}
           submodules: recursive
           fetch-depth: 0
 
       - name: Set up Xcode Version
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+        run: |
+          if [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          else
+            echo "Xcode 15.4 not found; using the default toolchain"
+          fi
 
       - name: Setup JDK 8 (Zulu)
         uses: actions/setup-java@v5
@@ -50,13 +55,20 @@ jobs:
           java-version: '8'
           architecture: x64
 
+      - name: Setup JDK 21 (Zulu)
+        uses: actions/setup-java@v5
+        id: setup-java-21
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
       - name: Install brew dependencies
         env:
           HOMEBREW_NO_REQUIRE_TAP_TRUST: 1
         run: |
           brew untap aws/tap 2>/dev/null || true
           brew update
-          brew install make wget ldid
+          brew install make wget ldid autoconf automake libtool ant
           sudo mkdir -p /usr/local/bin
           sudo ln -sf /opt/homebrew/bin/gmake /usr/local/bin/gmake
 
@@ -64,13 +76,17 @@ jobs:
         id: cache-jres
         uses: actions/cache@v5
         with:
-          path: depends/
-          key: amethyst-jres-v1
+          path: |
+            depends/java-8-openjdk
+            depends/java-17-openjdk
+            depends/java-21-openjdk
+            depends/java-25-openjdk
+          key: amethyst-ios-runtimes-v2
 
       - name: Resolve env (paths, SDK)
         run: |
           echo "SDKPATH=$(xcrun --sdk iphoneos --show-sdk-path)" >> "$GITHUB_ENV"
-          echo "RUNNER=1" >> "$GITHUB_ENV"
+          echo "RUNNER=0" >> "$GITHUB_ENV"
 
       - name: Verify tools
         run: |
@@ -85,13 +101,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo '#import <mach/mach.h>' | cat - Natives/JavaLauncher.m > temp
-          mv temp Natives/JavaLauncher.m
+          unset MACOSX_DEPLOYMENT_TARGET
 
           JDK_BASE_PATH="${{ steps.setup-java.outputs.path }}"
           export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"
           export JAVA_HOME="$JDK_BASE_PATH"
           export BOOTJDK="$JDK_BASE_PATH/bin"
+          export LWJGL_JDK="${{ steps.setup-java-21.outputs.path }}"
           export SLIMMED=1
 
           export CODE_SIGNING_ALLOWED=NO
@@ -101,8 +117,14 @@ jobs:
           export CXXFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast ${CXXFLAGS:-}"
           SIGN_FLAGS="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="
 
-          gmake -j"$(sysctl -n hw.ncpu)" dsym package PLATFORM=${{ matrix.platform }} $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
-          gmake -j"$(sysctl -n hw.ncpu)" dsym package PLATFORM=${{ matrix.platform }} TROLLSTORE_JIT_ENT=1 $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
+          gmake -j"$(sysctl -n hw.ncpu)" package PLATFORM=${{ matrix.platform }} $SIGN_FLAGS 2>&1 | tee build-sideload.log
+          gmake -j"$(sysctl -n hw.ncpu)" package PLATFORM=${{ matrix.platform }} TROLLSTORE_JIT_ENT=1 $SIGN_FLAGS 2>&1 | tee build-trollstore.log
+          gmake dsym PLATFORM=${{ matrix.platform }} $SIGN_FLAGS
+
+      - name: Verify iOS arm64 Frameworks (otool -L & vtool)
+        shell: bash
+        run: |
+          bash scripts/verify_ios_frameworks.sh artifacts/Payload/AngelAuraAmethyst.app/Frameworks
 
       - name: List artifacts
         if: always()
@@ -161,6 +183,9 @@ jobs:
         with:
           name: build-logs
           path: |
+            build-*.log
+            Natives/build/**/config.log
+            Natives/build/**/CMakeFiles/CMakeConfigureLog.yaml
             Natives/build/CMakeFiles/CMakeOutput.log
             Natives/build/CMakeFiles/CMakeError.log
           if-no-files-found: ignore

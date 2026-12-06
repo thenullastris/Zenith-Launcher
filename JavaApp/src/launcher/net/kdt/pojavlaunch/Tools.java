@@ -260,23 +260,46 @@ public final class Tools {
             if (libItem.name.startsWith("com.mojang:text2speech") ||
                 //libItem.name.startsWith("net.java.jinput") ||
                 libItem.name.startsWith("net.java.dev.jna:platform:") ||
-                libItem.name.startsWith("org.lwjgl") ||
                 libItem.name.startsWith("tv.twitch")) {
                     libItem._skip = true;
                     continue;
             }
 
+            if (libItem.name.startsWith("org.lwjgl")) {
+                String[] lwjglParts = libItem.name.split(":");
+                int lwjglMajor = 0;
+                int lwjglMinor = 0;
+                if (lwjglParts.length >= 3) {
+                    String[] lwjglVer = lwjglParts[2].split("\\.");
+                    if (lwjglVer.length >= 1) lwjglMajor = Integer.parseInt(lwjglVer[0]);
+                    if (lwjglVer.length >= 2) lwjglMinor = Integer.parseInt(lwjglVer[1]);
+                }
+                // Keep the bundled LWJGL 3.3.3 for MC <= 1.21.x, allow the
+                // pure-Java LWJGL 3.4+ JARs of MC 26.3+ to be downloaded.
+                if (libItem.name.contains(":natives-") ||
+                    libItem.name.contains("-natives-") ||
+                    lwjglMajor < 3 || (lwjglMajor == 3 && lwjglMinor < 4)) {
+                    libItem._skip = true;
+                    continue;
+                }
+            }
+
             String[] version = libItem.name.split(":")[2].split("\\.");
             if (libItem.name.startsWith("net.java.dev.jna:jna:")) {
                 // Special handling for LabyMod 1.8.9 and Forge 1.12.2(?)
-                // we have libjnidispatch 5.13.0 in Frameworks directory
-                if (Integer.parseInt(version[0]) >= 5 && Integer.parseInt(version[1]) >= 13) continue;
-                //System.out.println("Library " + libItem.name + " has been changed to version 5.13.0");
+                // we have libjnidispatch 5.17.0 in Frameworks directory
+                int jnaMajor = Integer.parseInt(version[0]);
+                int jnaMinor = Integer.parseInt(version[1]);
+                if (jnaMajor > 5 || (jnaMajor == 5 && jnaMinor >= 17)) continue;
+                //System.out.println("Library " + libItem.name + " has been changed to version 5.17.0");
                 
-createLibraryInfo(libItem);
-                libItem.name = "net.java.dev.jna:jna:5.13.0";
-                libItem.downloads.artifact.path = "net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar";
-                libItem.downloads.artifact.url = "https://libraries.minecraft.net/net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar";
+                createLibraryInfo(libItem);
+                libItem.name = "net.java.dev.jna:jna:5.17.0";
+                libItem.downloads.artifact.path = "net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar";
+                libItem.downloads.artifact.url = "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar";
+                // The original entry may carry the checksum of the JNA version
+                // it was written for; drop it so the replacement JAR downloads.
+                libItem.downloads.artifact.sha1 = null;
             } else if (libItem.name.startsWith("org.ow2.asm:asm-all:")) {
                 if(Integer.parseInt(version[0]) >= 5) continue;
                 //System.out.println("Library " + libItem.name + " has been changed to version 5.0.4");

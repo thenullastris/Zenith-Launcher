@@ -1,4 +1,6 @@
 # Prerequisite variables
+# Per-source javac invocations share build/classes and must not overlap.
+.NOTPARALLEL:
 SOURCEDIR := src
 OUTPUTDIR := build
 

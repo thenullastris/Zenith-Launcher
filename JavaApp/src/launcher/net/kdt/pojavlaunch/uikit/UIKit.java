@@ -5,7 +5,6 @@ import java.lang.reflect.*;
 import java.util.jar.*;
 import net.kdt.pojavlaunch.utils.MCOptionUtils;
 import net.kdt.pojavlaunch.*;
-import org.lwjgl.glfw.*;
 
 public class UIKit {
     public static final int ACTION_DOWN = 0;
@@ -53,7 +52,27 @@ public class UIKit {
         String str = MCOptionUtils.get("guiScale");
         guiScale = (str == null ? 0 :Integer.parseInt(str));
 
-        int scale = Math.max(Math.min(GLFW.mGLFWWindowWidth / 320, GLFW.mGLFWWindowHeight / 240), 1);
+        int windowWidth = 0;
+        int windowHeight = 0;
+        try {
+            // GLFW is only present when the bundled lwjgl.jar is on the
+            // classpath. When LWJGL 3.4+ JARs are used instead, GLFW may not
+            // be available, so fall back to the managed screen size.
+            Class<?> glfwClass = Class.forName("org.lwjgl.glfw.GLFW");
+            windowWidth = glfwClass.getField("mGLFWWindowWidth").getInt(null);
+            windowHeight = glfwClass.getField("mGLFWWindowHeight").getInt(null);
+        } catch (Throwable t) {
+            String[] managedSize = System.getProperty("cacio.managed.screensize", "0x0").split("x");
+            try {
+                windowWidth = Integer.parseInt(managedSize[0]);
+                windowHeight = Integer.parseInt(managedSize[1]);
+            } catch (Throwable ignored) {
+                windowWidth = 0;
+                windowHeight = 0;
+            }
+        }
+
+        int scale = Math.max(Math.min(windowWidth / 320, windowHeight / 240), 1);
         if(scale < guiScale || guiScale == 0){
             guiScale = scale;
         }
