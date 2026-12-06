@@ -26,6 +26,7 @@ MARKER = "AMETHYST_SDL3_IOS_PATCH_BEGIN"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 UIKIT_DIR = REPO_ROOT / "depends" / "SDL3" / "src" / "video" / "uikit"
+SDL_CORE_FILE = REPO_ROOT / "depends" / "SDL3" / "src" / "SDL.c"
 
 WINDOW_HELPERS = r'''/* AMETHYST_SDL3_IOS_PATCH_BEGIN */
 /*
@@ -416,6 +417,44 @@ def patch_uikitvulkan(path):
     return True
 
 
+MAIN_READY_MARKER = "AMETHYST_SDL3_MAIN_READY"
+
+
+def patch_sdl_main_ready(path):
+    """Make SDL_Init() work without SDL's own iOS main().
+
+    On iOS, SDL_main.h defines SDL_MAIN_NEEDED, and src/SDL.c then starts with
+    SDL_MainIsReady = false. SDL_InitSubSystem() refuses to run until
+    SDL_SetMainReady() is called, failing with "Application didn't initialize
+    properly, did you include SDL_main.h in the file containing your main()
+    function?". Amethyst never uses SDL's main(): the JVM owns the process and
+    LWJGL/Minecraft call SDL_Init() directly, and nobody calls
+    SDL_SetMainReady(). Start with SDL_MainIsReady = true instead.
+    """
+    import re
+
+    text = path.read_text(encoding="utf-8")
+    if MAIN_READY_MARKER in text:
+        print("[patch_sdl3_uikit] %s: main-ready already patched" % path.name)
+        return False
+
+    pattern = re.compile(r"static\s+bool\s+SDL_MainIsReady\s*=\s*false\s*;")
+    if len(pattern.findall(text)) != 1:
+        raise SystemExit(
+            "[patch_sdl3_uikit] expected exactly one 'static bool SDL_MainIsReady = false;' in %s"
+            % path
+        )
+    text = pattern.sub(
+        "static bool SDL_MainIsReady = true; /* %s: Amethyst never uses SDL_main() */"
+        % MAIN_READY_MARKER,
+        text,
+        count=1,
+    )
+    path.write_text(text, encoding="utf-8")
+    print("[patch_sdl3_uikit] %s: main-ready patched" % path.name)
+    return True
+
+
 def main():
     if not UIKIT_DIR.is_dir():
         raise SystemExit(
@@ -425,6 +464,9 @@ def main():
     patch_uikitwindow(UIKIT_DIR / "SDL_uikitwindow.m")
     patch_uikitopengles(UIKIT_DIR / "SDL_uikitopengles.m")
     patch_uikitvulkan(UIKIT_DIR / "SDL_uikitvulkan.m")
+    if not SDL_CORE_FILE.is_file():
+        raise SystemExit("[patch_sdl3_uikit] %s not found" % SDL_CORE_FILE)
+    patch_sdl_main_ready(SDL_CORE_FILE)
     return 0
 
 
