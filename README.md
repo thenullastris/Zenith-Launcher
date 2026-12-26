@@ -8,7 +8,7 @@
 
   **A community-built Minecraft: Java Edition launcher for iOS.**
 
-  <a href="https://github.com/thenullastris/Zenith-Launcher/actions/workflows/development.yml"><img src="https://img.shields.io/badge/build-Development%20workflow-00D8C8?style=for-the-badge&logo=githubactions&logoColor=white" alt="Development workflow" /></a>
+  <a href="https://github.com/Vensis-iOS/Malizia/actions/workflows/development.yml"><img src="https://img.shields.io/badge/build-Development%20workflow-00D8C8?style=for-the-badge&logo=githubactions&logoColor=white" alt="Development workflow" /></a>
   <a href="https://github.com/thenullastris/Zenith-Launcher/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-7C3AED?style=for-the-badge" alt="GPL-3.0 license" /></a>
   <img src="https://img.shields.io/badge/platform-iOS%2014%2B-0F172A?style=for-the-badge&logo=apple&logoColor=white" alt="iOS 14 or later" />
   <img src="https://img.shields.io/badge/architecture-arm64-0EA5E9?style=for-the-badge" alt="arm64" />
