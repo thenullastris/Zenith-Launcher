@@ -39,7 +39,14 @@
         }
     }
 
-    [self.tableView setSeparatorStyle:UITableViewCellSeparatorStyleSingleLine];
+    self.title = @"Accounts";
+    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.tableView.rowHeight = 82.0;
+    self.tableView.estimatedRowHeight = 82.0;
+    self.tableView.contentInset = UIEdgeInsetsMake(10, 0, 18, 0);
+    self.tableView.showsVerticalScrollIndicator = NO;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
@@ -49,38 +56,113 @@
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"cell"];
+    static NSString *reuse = @"ZenithAccountCard";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:reuse];
+    for (UIView *view in cell.contentView.subviews) [view removeFromSuperview];
+    cell.backgroundColor = UIColor.clearColor;
+    cell.contentView.backgroundColor = UIColor.clearColor;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    if (cell == nil) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"cell"];
-    }
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    card.layer.cornerRadius = 18;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.borderWidth = 0.7;
+    card.layer.borderColor = UIColor.separatorColor.CGColor;
+    [cell.contentView addSubview:card];
+    [NSLayoutConstraint activateConstraints:@[
+        [card.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:16],
+        [card.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-16],
+        [card.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:6],
+        [card.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-6]
+    ]];
 
-    if (indexPath.row == self.accountList.count) {
-        cell.imageView.image = [UIImage imageNamed:@"IconAdd"];
-        cell.textLabel.text = localize(@"login.option.add", nil);
-        return cell;
-    }
+    BOOL addRow = indexPath.row == self.accountList.count;
+    UIImageView *avatar = [UIImageView new];
+    avatar.translatesAutoresizingMaskIntoConstraints = NO;
+    avatar.contentMode = UIViewContentModeScaleAspectFill;
+    avatar.clipsToBounds = YES;
+    avatar.layer.cornerRadius = 15;
+    avatar.backgroundColor = UIColor.tertiarySystemGroupedBackgroundColor;
+    [card addSubview:avatar];
 
-    NSDictionary *selected = self.accountList[indexPath.row];
-    // By default, display the saved username
-    cell.textLabel.text = selected[@"username"];
-    if ([selected[@"username"] hasPrefix:@"Demo."]) {
-        // Remove the prefix "Demo."
-        cell.textLabel.text = [selected[@"username"] substringFromIndex:5];
-        cell.detailTextLabel.text = localize(@"login.option.demo", nil);
-    } else if (selected[@"xboxGamertag"] == nil) {
-        cell.detailTextLabel.text = localize(@"login.option.local", nil);
+    UILabel *name = [UILabel new];
+    name.translatesAutoresizingMaskIntoConstraints = NO;
+    name.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    name.textColor = UIColor.labelColor;
+    name.lineBreakMode = NSLineBreakByTruncatingTail;
+    [card addSubview:name];
+
+    UILabel *detail = [UILabel new];
+    detail.translatesAutoresizingMaskIntoConstraints = NO;
+    detail.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    detail.textColor = UIColor.secondaryLabelColor;
+    detail.lineBreakMode = NSLineBreakByTruncatingTail;
+    [card addSubview:detail];
+
+    UILabel *badge = [UILabel new];
+    badge.translatesAutoresizingMaskIntoConstraints = NO;
+    badge.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
+    badge.textAlignment = NSTextAlignmentCenter;
+    badge.layer.cornerRadius = 8;
+    badge.layer.masksToBounds = YES;
+    [card addSubview:badge];
+
+    UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+    arrow.translatesAutoresizingMaskIntoConstraints = NO;
+    arrow.tintColor = UIColor.tertiaryLabelColor;
+    [card addSubview:arrow];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [avatar.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14],
+        [avatar.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
+        [avatar.widthAnchor constraintEqualToConstant:48],
+        [avatar.heightAnchor constraintEqualToConstant:48],
+        [name.leadingAnchor constraintEqualToAnchor:avatar.trailingAnchor constant:12],
+        [name.topAnchor constraintEqualToAnchor:card.topAnchor constant:19],
+        [name.trailingAnchor constraintLessThanOrEqualToAnchor:badge.leadingAnchor constant:-8],
+        [detail.leadingAnchor constraintEqualToAnchor:name.leadingAnchor],
+        [detail.topAnchor constraintEqualToAnchor:name.bottomAnchor constant:4],
+        [detail.trailingAnchor constraintLessThanOrEqualToAnchor:arrow.leadingAnchor constant:-8],
+        [badge.trailingAnchor constraintEqualToAnchor:arrow.leadingAnchor constant:-10],
+        [badge.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
+        [badge.heightAnchor constraintGreaterThanOrEqualToConstant:22],
+        [badge.widthAnchor constraintGreaterThanOrEqualToConstant:58],
+        [badge.leadingAnchor constraintGreaterThanOrEqualToAnchor:name.trailingAnchor constant:4],
+        [arrow.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14],
+        [arrow.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
+        [arrow.widthAnchor constraintEqualToConstant:9],
+        [arrow.heightAnchor constraintEqualToConstant:14]
+    ]];
+
+    if (addRow) {
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+        avatar.image = [UIImage systemImageNamed:@"plus" withConfiguration:config];
+        avatar.contentMode = UIViewContentModeCenter;
+        avatar.tintColor = UIColor.whiteColor;
+        avatar.backgroundColor = UIColor.systemBlueColor;
+        name.text = @"Add an account";
+        detail.text = @"Microsoft or offline profile";
+        badge.text = @"NEW";
+        badge.textColor = UIColor.systemBlueColor;
+        badge.backgroundColor = [UIColor.systemBlueColor colorWithAlphaComponent:0.12];
     } else {
-        // Display the Xbox gamertag for online accounts
-        cell.detailTextLabel.text = selected[@"xboxGamertag"];
+        NSDictionary *account = self.accountList[indexPath.row];
+        NSString *username = account[@"username"] ?: @"Minecraft Player";
+        BOOL demo = [username hasPrefix:@"Demo."];
+        BOOL local = account[@"xboxGamertag"] == nil && !demo;
+        name.text = demo ? [username substringFromIndex:5] : username;
+        detail.text = demo ? @"Limited demo access" : (local ? @"Offline profile" : (account[@"xboxGamertag"] ?: @"Microsoft account"));
+        badge.text = demo ? @"DEMO" : (local ? @"LOCAL" : @"JAVA");
+        badge.textColor = demo ? UIColor.systemOrangeColor : (local ? UIColor.secondaryLabelColor : UIColor.systemGreenColor);
+        badge.backgroundColor = [badge.textColor colorWithAlphaComponent:0.12];
+        NSString *url = [account[@"profilePicURL"] stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"];
+        [avatar setImageWithURL:[NSURL URLWithString:url] placeholderImage:[UIImage imageNamed:@"DefaultAccount"]];
     }
-
-    cell.imageView.contentMode = UIViewContentModeCenter;
-    [cell.imageView setImageWithURL:[NSURL URLWithString:[selected[@"profilePicURL"] stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"]] placeholderImage:[UIImage imageNamed:@"DefaultAccount"]];
-
     return cell;
 }
-
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:NO];
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
