@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Development build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -35,8 +35,7 @@ jobs:
           brew untap aws/tap 2>/dev/null || true
           brew update
           brew install make wget ldid
-          sudo mkdir -p /usr/local/bin
-          sudo ln -sf /opt/homebrew/bin/gmake /usr/local/bin/gmake
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
 
       - name: Cache iOS JREs
         id: cache-jres
@@ -57,6 +56,7 @@ jobs:
           cmake --version | head -1
           wget --version | head -1
           xcrun --sdk iphoneos --show-sdk-version
+          xcodebuild -version
           echo "SDKPATH=$SDKPATH"
 
       - name: Build sideload IPA & TrollStore tIPA
@@ -64,7 +64,7 @@ jobs:
         run: |
           echo '#import <mach/mach.h>' | cat - Natives/JavaLauncher.m > temp && mv temp Natives/JavaLauncher.m
           JDK_BASE_PATH="${{ steps.setup-java.outputs.path }}"
-          export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"
+          export PATH="$JDK_BASE_PATH/bin:$(brew --prefix)/bin:$PATH"
           export JAVA_HOME="$JDK_BASE_PATH"
           export BOOTJDK="$JDK_BASE_PATH/bin"
 
