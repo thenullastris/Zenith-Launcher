@@ -1,14 +1,16 @@
 name: Development build
 
 on:
-  workflow_dispatch: # Only manual trigger allowed
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/modrinth-native-integration
 
 jobs:
   build:
     name: Development build
-    # FIXED: Restored fast macos-14 runner execution scope
     runs-on: macos-14
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -18,8 +20,6 @@ jobs:
       - name: Set up Xcode Version
         run: sudo xcode-select -s /Applications/Xcode_15.4.app
 
-      # provision the stable zulu jdk 8 runtime environment as structured in the upstream core
-      # FIXED: Added the mandatory hyphen (-) and architecture restriction to ensure Rosetta 2 compatibility
       - name: Setup JDK 8 (Zulu)
         uses: actions/setup-java@v5
         id: setup-java
@@ -28,7 +28,6 @@ jobs:
           java-version: '8'
           architecture: x64
 
-      # initialize essential building and packaging utilities via homebrew infrastructure
       - name: Install brew dependencies
         env:
           HOMEBREW_NO_REQUIRE_TAP_TRUST: 1
@@ -37,8 +36,8 @@ jobs:
           brew update
           brew install make wget ldid
           sudo mkdir -p /usr/local/bin
-          # map the gmake binary symlink seamlessly across the target build runner paths
           sudo ln -sf /opt/homebrew/bin/gmake /usr/local/bin/gmake
+
       - name: Cache iOS JREs
         id: cache-jres
         uses: actions/cache@v5
@@ -46,11 +45,11 @@ jobs:
           path: depends/
           key: amethyst-jres-v1
 
-      # resolve and inject core environmental paths and flags directly into the global execution scope
       - name: Resolve env (paths, SDK)
         run: |
           echo "SDKPATH=$(xcrun --sdk iphoneos --show-sdk-path)" >> $GITHUB_ENV
           echo "RUNNER=0" >> $GITHUB_ENV
+
       - name: Verify tools
         run: |
           gmake --version | head -1
@@ -59,7 +58,7 @@ jobs:
           wget --version | head -1
           xcrun --sdk iphoneos --show-sdk-version
           echo "SDKPATH=$SDKPATH"
-      # Trigger gmake compilation pipelines with inline stderr filtering and execute post-build binary optimization
+
       - name: Build sideload IPA & TrollStore tIPA
         shell: bash
         run: |
@@ -68,20 +67,18 @@ jobs:
           export PATH="$JDK_BASE_PATH/bin:/opt/homebrew/bin:$PATH"
           export JAVA_HOME="$JDK_BASE_PATH"
           export BOOTJDK="$JDK_BASE_PATH/bin"
-          
+
           export CODE_SIGNING_ALLOWED=NO
           export CODE_SIGNING_REQUIRED=NO
           export CODE_SIGN_IDENTITY=""
-          
-          # FIXED: Added -Wno-error=int-to-pointer-cast to prevent 64-bit casting warnings from crashing the compiler
+
           export CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast $CFLAGS"
           export CXXFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast $CXXFLAGS"
-          
+
           SIGN_FLAGS="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="
-          # Only run package (removed dsym and slimmed)
           gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2 $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
-          
           gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2 TROLLSTORE_JIT_ENT=1 $SIGN_FLAGS 2> >(grep -v "vtool warning: code signature will be invalid" >&2)
+
       - name: List artifacts
         if: always()
         run: ls -la artifacts/ || true
@@ -106,7 +103,6 @@ jobs:
           if-no-files-found: warn
           compression-level: 0
 
-      # extract local compilation cmake diagnostic records upon unexpected pipeline failure
       - name: Upload build logs on failure
         if: failure()
         uses: actions/upload-artifact@v6
