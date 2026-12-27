@@ -9,10 +9,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: zenith-nexus-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Development build
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -29,7 +33,7 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '8'
-          architecture: x64
+          architecture: arm64
 
       - name: Install brew dependencies
         env:
@@ -54,6 +58,7 @@ jobs:
 
       - name: Verify tools
         run: |
+          uname -m
           gmake --version | head -1
           ldid -V 2>&1 | head -1 || true
           cmake --version | head -1
