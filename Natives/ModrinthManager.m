@@ -10,7 +10,7 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
 @implementation ModrinthManager
 
 + (NSString *)gameDirectory {
-    NSString *root = @(getenv("POJAV_GAME_DIR") ?: "");
+    NSString *root = [NSString stringWithUTF8String:(getenv("POJAV_GAME_DIR") ?: "")];
     return [[root stringByAppendingPathComponent:@"custom_gamedir/ZenithNexus-Modded"] stringByStandardizingPath];
 }
 
@@ -51,7 +51,7 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
 
     // Loader-generated version JSON is authoritative. Fabric/Forge/NeoForge
     // IDs have changed formats over time, so prefer inheritsFrom when present.
-    NSString *root = @(getenv("POJAV_GAME_DIR") ?: "");
+    NSString *root = [NSString stringWithUTF8String:(getenv("POJAV_GAME_DIR") ?: "")];
     NSString *jsonPath = [[root stringByAppendingPathComponent:
         [NSString stringWithFormat:@"versions/%@/%@.json", identifier, identifier]] stringByStandardizingPath];
     NSDictionary *versionJSON = [NSJSONSerialization JSONObjectWithData:
