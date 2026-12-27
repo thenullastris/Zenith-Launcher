@@ -87,8 +87,22 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
     // Put navigation buttons back in place
     self.navigationItem.rightBarButtonItems = @[[sidebarViewController drawAccountButton], self.createButtonItem];
 
-    // Pickup changes made in the profile editor and switching instance
+    // Keep a dedicated Modded instance available without changing the Vanilla profile.
     [PLProfiles updateCurrent];
+    NSString *moddedName = @"ZENITH NEXUS • Modded";
+    if (!PLProfiles.current.profiles[moddedName]) {
+        PLProfiles.current.profiles[moddedName] = [@{
+            @"name": moddedName,
+            @"lastVersionId": @"latest-release",
+            @"gameDir": @"./custom_gamedir/ZenithNexus-Modded"
+        } mutableCopy];
+        [PLProfiles.current save];
+    }
+    NSString *gameRoot = [NSString stringWithUTF8String:getenv("POJAV_GAME_DIR") ?: ""];
+    NSString *moddedRoot = [gameRoot stringByAppendingPathComponent:@"custom_gamedir/ZenithNexus-Modded"];
+    for (NSString *folder in @[@"mods", @"resourcepacks", @"shaderpacks", @"datapacks", @"modrinth-imports"]) {
+        [NSFileManager.defaultManager createDirectoryAtPath:[moddedRoot stringByAppendingPathComponent:folder] withIntermediateDirectories:YES attributes:nil error:nil];
+    }
     [self.tableView reloadData];
     [self.navigationController performSelector:@selector(reloadProfileList)];
 }
@@ -175,9 +189,18 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
 - (void)setupProfileCell:(UITableViewCell *) cell atRow:(NSInteger)row {
     NSMutableDictionary *profile = PLProfiles.current.profiles.allValues[row];
 
+    BOOL isModded = [profile[@"name"] isEqualToString:@"ZENITH NEXUS • Modded"];
     cell.textLabel.text = profile[@"name"];
-    cell.detailTextLabel.text = profile[@"lastVersionId"];
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@  •  %@", isModded ? @"MODDED" : @"VANILLA / PROFILE", profile[@"lastVersionId"] ?: @"No version selected"];
+    cell.detailTextLabel.textColor = isModded ? [UIColor colorWithRed:0.48 green:0.42 blue:1.0 alpha:1.0] : UIColor.secondaryLabelColor;
+    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    cell.imageView.layer.cornerRadius = 9;
+    cell.imageView.clipsToBounds = YES;
     cell.imageView.layer.magnificationFilter = kCAFilterNearest;
+    cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    cell.contentView.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    cell.layer.cornerRadius = 14;
+    cell.layer.masksToBounds = YES;
 
     UIImage *fallbackImage = [[UIImage imageNamed:@"DefaultProfile"] _imageWithSize:CGSizeMake(40, 40)];
     [cell.imageView setImageWithURL:[NSURL URLWithString:profile[@"icon"]] placeholderImage:fallbackImage];
