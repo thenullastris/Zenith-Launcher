@@ -1,3 +1,4 @@
+#import "ZNTheme.h"
 #import "LauncherMenuViewController.h"
 #import "LauncherNavigationController.h"
 #import "LauncherPreferences.h"
@@ -78,6 +79,7 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
     self.createButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd menu:createMenu];
 
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    self.tableView.backgroundView = [[ZNGradientView alloc] initWithFrame:CGRectZero];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
 }
 
@@ -192,13 +194,13 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
     BOOL isModded = [profile[@"name"] isEqualToString:@"ZENITH NEXUS • Modded"];
     cell.textLabel.text = profile[@"name"];
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@  •  %@", isModded ? @"MODDED" : @"VANILLA / PROFILE", profile[@"lastVersionId"] ?: @"No version selected"];
-    cell.detailTextLabel.textColor = isModded ? [UIColor colorWithRed:0.48 green:0.42 blue:1.0 alpha:1.0] : UIColor.secondaryLabelColor;
+    cell.detailTextLabel.textColor = isModded ? ZNTheme.accent : UIColor.secondaryLabelColor;
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     cell.imageView.layer.cornerRadius = 9;
     cell.imageView.clipsToBounds = YES;
     cell.imageView.layer.magnificationFilter = kCAFilterNearest;
-    cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
-    cell.contentView.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    cell.backgroundColor = ZNTheme.card;
+    cell.contentView.backgroundColor = ZNTheme.card;
     cell.layer.cornerRadius = 14;
     cell.layer.masksToBounds = YES;
 

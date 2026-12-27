@@ -4,6 +4,7 @@
 #import "ModrinthManager.h"
 #import "ModrinthProjectViewController.h"
 #import "UIKit+AFNetworking.h"
+#import "ZNTheme.h"
 #import "installer/ModpackInstallViewController.h"
 
 @interface ModrinthLibraryViewController () <UISearchResultsUpdating>
@@ -31,7 +32,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.tableView.backgroundView = [[ZNGradientView alloc] initWithFrame:CGRectZero];
     self.tableView.rowHeight = 86;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.navigationItem.rightBarButtonItems = @[

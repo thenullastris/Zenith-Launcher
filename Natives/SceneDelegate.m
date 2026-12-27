@@ -1,4 +1,5 @@
 #import "SceneDelegate.h"
+#import "ZNTheme.h"
 #import "ios_uikit_bridge.h"
 #import "utils.h"
 #import "LauncherPreferences.h"
@@ -18,6 +19,7 @@ extern UIWindow *mainWindow;
     self.window = [[UIWindow alloc] initWithWindowScene:windowScene];
     self.window.frame = windowScene.coordinateSpace.bounds;
     mainWindow = self.window;
+    [ZNTheme applyToWindow:self.window];
     launchInitialViewController(self.window);
     [self.window makeKeyAndVisible];
 

@@ -220,6 +220,7 @@ add_executable(AngelAuraAmethyst
   ModrinthLibraryViewController.m
   ModrinthManager.m
   ModrinthProjectViewController.m
+  ZNTheme.m
   LauncherSplitViewController.m
   MinecraftResourceDownloadTask.m
   MinecraftResourceUtils.m
