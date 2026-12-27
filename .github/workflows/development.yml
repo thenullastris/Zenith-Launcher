@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     name: Development build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -33,7 +33,7 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '8'
-          architecture: arm64
+          architecture: x64
 
       - name: Install brew dependencies
         env:
