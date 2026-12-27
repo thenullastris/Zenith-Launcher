@@ -89,6 +89,15 @@
         return;
     }
 
+    // Check the loader before downloading anything
+    NSDictionary *dependencies = indexDict[@"dependencies"];
+    NSString *versionID = [ModpackUtils infoForDependencies:dependencies][@"id"] ?:
+        (dependencies[@"neoforge"] ? nil : dependencies[@"minecraft"]);
+    if (!versionID) {
+        [downloader finishDownloadWithErrorString:@"This modpack needs a loader that automatic installation does not support yet."];
+        return;
+    }
+
     downloader.progress.totalUnitCount = [indexDict[@"files"] count];
     for (NSDictionary *indexFile in indexDict[@"files"]) {
 /*
@@ -97,6 +106,16 @@
             return;
         }
 */
+        // Skip server-only files, and never write outside the pack's directory
+        if ([indexFile[@"env"][@"client"] isEqualToString:@"unsupported"]) {
+            downloader.progress.completedUnitCount++;
+            continue;
+        }
+        if ([indexFile[@"path"] isAbsolutePath] || [[indexFile[@"path"] pathComponents] containsObject:@".."]) {
+            [downloader finishDownloadWithErrorString:@"The modpack contains an unsafe file path."];
+            return;
+        }
+
         NSString *url = [indexFile[@"downloads"] firstObject];
         NSString *sha = indexFile[@"hashes"][@"sha1"];
         NSString *path = [destPath stringByAppendingPathComponent:indexFile[@"path"]];
@@ -141,7 +160,7 @@
     PLProfiles.current.profiles[indexDict[@"name"]] = @{
         @"gameDir": [NSString stringWithFormat:@"./custom_gamedir/%@", destPath.lastPathComponent],
         @"name": indexDict[@"name"],
-        @"lastVersionId": depInfo[@"id"],
+        @"lastVersionId": versionID,
         @"icon": [NSString stringWithFormat:@"data:image/png;base64,%@",
             [[NSData dataWithContentsOfFile:tmpIconPath]
             base64EncodedStringWithOptions:0]]

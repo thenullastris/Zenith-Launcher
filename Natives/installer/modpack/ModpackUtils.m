@@ -6,7 +6,8 @@
 + (void)archive:(UZKArchive *)archive extractDirectory:(NSString *)dir toPath:(NSString *)path error:(NSError *__autoreleasing*)error {
     [archive performOnFilesInArchive:^(UZKFileInfo *fileInfo, BOOL *stop) {
         if (![fileInfo.filename hasPrefix:dir] ||
-            fileInfo.filename.length <= dir.length) {
+            fileInfo.filename.length <= dir.length ||
+            [fileInfo.filename.pathComponents containsObject:@".."]) {
             return;
         }
         NSString *fileName = [fileInfo.filename substringFromIndex:dir.length+1];

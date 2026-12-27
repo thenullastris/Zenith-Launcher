@@ -216,7 +216,10 @@ add_executable(AngelAuraAmethyst
   LauncherPrefManageJREViewController.m
   LauncherProfileEditorViewController.m
   LauncherProfilesViewController.m
+  ModrinthInstalledViewController.m
   ModrinthLibraryViewController.m
+  ModrinthManager.m
+  ModrinthProjectViewController.m
   LauncherSplitViewController.m
   MinecraftResourceDownloadTask.m
   MinecraftResourceUtils.m
