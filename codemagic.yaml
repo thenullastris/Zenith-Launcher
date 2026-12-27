@@ -5,6 +5,8 @@ workflows:
     max_build_duration: 60
 
     environment:
+      groups:
+        - github   # holds the secret GITHUB_TOKEN used to publish the release
       xcode: 16.4
 
     triggering:
@@ -63,6 +65,14 @@ workflows:
       - name: Show generated packages
         script: |
           ls -lah artifacts || true
+
+      - name: Publish IPA as a direct GitHub Release download
+        script: |
+          set -e
+          command -v gh >/dev/null || brew install gh
+          gh release create "codemagic-${CM_BUILD_ID}" artifacts/com.thenullastris.zenithlauncher-*-ios.ipa \
+            --repo Vensis-iOS/Malizia --target "$CM_COMMIT" --prerelease \
+            --title "ZENITH NEXUS Development Build" --notes "Built from $CM_COMMIT"
 
     artifacts:
       - artifacts/*.ipa
