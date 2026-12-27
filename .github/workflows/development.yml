@@ -6,6 +6,9 @@ on:
     branches:
       - feat/modrinth-native-integration
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Development build
@@ -83,22 +86,23 @@ jobs:
         if: always()
         run: ls -la artifacts/ || true
 
+      - name: Publish direct IPA download
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-build-${{ github.run_number }}
+          name: ZENITH NEXUS Development Build #${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: true
+          files: artifacts/com.thenullastris.zenithlauncher-*-ios.ipa
+          fail_on_unmatched_files: true
+
       - name: Upload TrollStore tIPA (full)
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: com.thenullastris.zenithlauncher-ios-trollstore
           path: artifacts/com.thenullastris.zenithlauncher-*-ios-trollstore.tipa
-          retention-days: 1
-          if-no-files-found: warn
-          compression-level: 0
-
-      - name: Upload regular IPA (full)
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: com.thenullastris.zenithlauncher-ios
-          path: artifacts/com.thenullastris.zenithlauncher-*-ios.ipa
           retention-days: 1
           if-no-files-found: warn
           compression-level: 0
