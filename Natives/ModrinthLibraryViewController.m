@@ -41,15 +41,22 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
     self.navigationItem.searchController = self.searchController;
     self.definesPresentationContext = YES;
 
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 124)];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 144)];
     self.typeControl = [[UISegmentedControl alloc] initWithItems:@[@"Mods", @"Modpacks", @"Packs", @"Shaders", @"Data"]];
-    self.typeControl.frame = CGRectMake(12, 12, header.bounds.size.width - 24, 34);
+    self.typeControl.frame = CGRectMake(12, 10, header.bounds.size.width - 24, 34);
     self.typeControl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     self.typeControl.selectedSegmentIndex = 0;
     [self.typeControl addTarget:self action:@selector(typeChanged) forControlEvents:UIControlEventValueChanged];
     [header addSubview:self.typeControl];
 
-    self.versionField = [[UITextField alloc] initWithFrame:CGRectMake(12, 58, header.bounds.size.width - 24, 42)];
+    self.loaderControl = [[UISegmentedControl alloc] initWithItems:@[@"All", @"Fabric", @"Forge", @"NeoForge", @"Quilt"]];
+    self.loaderControl.frame = CGRectMake(12, 52, header.bounds.size.width - 24, 32);
+    self.loaderControl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    self.loaderControl.selectedSegmentIndex = 0;
+    [self.loaderControl addTarget:self action:@selector(searchProjects) forControlEvents:UIControlEventValueChanged];
+    [header addSubview:self.loaderControl];
+
+    self.versionField = [[UITextField alloc] initWithFrame:CGRectMake(12, 94, header.bounds.size.width - 24, 38)];
     self.versionField.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     self.versionField.placeholder = @"Minecraft version (e.g. 1.21.1)";
     self.versionField.borderStyle = UITextBorderStyleRoundedRect;
@@ -129,6 +136,11 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
     NSString *type = self.projectType;
     NSMutableArray *facets = [NSMutableArray arrayWithObject:@[[NSString stringWithFormat:@"project_type:%@", type]]];
     if (version.length) [facets addObject:@[[NSString stringWithFormat:@"versions:%@", version]]];
+    NSInteger loaderIndex = self.loaderControl.selectedSegmentIndex;
+    if (loaderIndex > 0 && [type isEqualToString:@"mod"]) {
+        NSString *loader = @[@"", @"fabric", @"forge", @"neoforge", @"quilt"][loaderIndex];
+        [facets addObject:@[[NSString stringWithFormat:@"categories:%@", loader]]];
+    }
     NSDictionary *params = @{@"query": query, @"limit": @30, @"index": @"relevance", @"facets": [NSJSONSerialization dataWithJSONObject:facets options:0 error:nil]};
     NSString *facetString = [[NSString alloc] initWithData:params[@"facets"] encoding:NSUTF8StringEncoding];
     NSURLComponents *components = [NSURLComponents componentsWithString:@"https://api.modrinth.com/v2/search"];
@@ -202,7 +214,10 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
             NSMutableArray *actions = [NSMutableArray array];
             for (NSDictionary *version in versions) {
                 NSArray *gameVersions = version[@"game_versions"];
+                NSArray *loaders = version[@"loaders"] ?: @[];
                 if (wantedVersion.length && ![gameVersions containsObject:wantedVersion]) continue;
+                NSInteger selectedLoader = self.loaderControl.selectedSegmentIndex;
+                if (selectedLoader > 0 && ![loaders containsObject:@[@"", @"fabric", @"forge", @"neoforge", @"quilt"][selectedLoader]]) continue;
                 NSDictionary *file = nil;
                 for (NSDictionary *candidate in version[@"files"]) if ([candidate[@"primary"] boolValue]) { file = candidate; break; }
                 if (!file) file = [version[@"files"] firstObject];
