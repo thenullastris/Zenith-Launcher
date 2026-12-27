@@ -47,23 +47,44 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
 
 + (NSString *)gameVersion {
     NSString *identifier = self.versionID;
+    if (!identifier.length) return nil;
+
+    // Loader-generated version JSON is authoritative. Fabric/Forge/NeoForge
+    // IDs have changed formats over time, so prefer inheritsFrom when present.
+    NSString *root = @(getenv("POJAV_GAME_DIR") ?: "");
+    NSString *jsonPath = [[root stringByAppendingPathComponent:
+        [NSString stringWithFormat:@"versions/%@/%@.json", identifier, identifier]] stringByStandardizingPath];
+    NSDictionary *versionJSON = [NSJSONSerialization JSONObjectWithData:
+        [NSData dataWithContentsOfFile:jsonPath] options:0 error:nil];
+    NSString *inherited = [versionJSON[@"inheritsFrom"] isKindOfClass:NSString.class]
+        ? versionJSON[@"inheritsFrom"] : nil;
+    if (inherited.length) return inherited;
+
     NSString *loader = self.loader;
     if ([loader isEqualToString:@"fabric"] || [loader isEqualToString:@"quilt"]) {
-        // <loader>-loader-<loader version>-<game version>; loader versions may contain "-beta.N"
-        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"^(?:fabric|quilt)-loader-\\d+\\.\\d+\\.\\d+(?:-(?:beta|pre)\\.\\d+)?-(.+)$" options:0 error:nil];
+        // Accept loader versions with optional patch/build and prerelease suffixes.
+        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:fabric|quilt)-loader-[0-9]+(?:\\.[0-9]+)+(?:[-+][A-Za-z0-9._-]+)?-(1\\.[0-9]+(?:\\.[0-9]+)?)$"
+            options:0 error:nil];
         NSTextCheckingResult *match = [regex firstMatchInString:identifier options:0 range:NSMakeRange(0, identifier.length)];
         return match ? [identifier substringWithRange:[match rangeAtIndex:1]] : nil;
     }
     if ([loader isEqualToString:@"forge"]) {
-        return [identifier componentsSeparatedByString:@"-"].firstObject;
+        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:
+            @"^(1\\.[0-9]+(?:\\.[0-9]+)?)-forge-" options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *match = [regex firstMatchInString:identifier options:0 range:NSMakeRange(0, identifier.length)];
+        return match ? [identifier substringWithRange:[match rangeAtIndex:1]] : nil;
     }
     if ([loader isEqualToString:@"neoforge"]) {
-        // neoforge-21.1.77 targets Minecraft 1.21.1
-        NSArray *parts = [[identifier stringByReplacingOccurrencesOfString:@"neoforge-" withString:@""] componentsSeparatedByString:@"."];
-        if (parts.count < 2) return nil;
-        NSInteger major = [parts[0] integerValue], minor = [parts[1] integerValue];
+        // NeoForge 20.x targets MC 1.20.x; 21.x targets MC 1.21.x.
+        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:
+            @"^neoforge-([0-9]+)\\.([0-9]+)" options:NSRegularExpressionCaseInsensitive error:nil];
+        NSTextCheckingResult *match = [regex firstMatchInString:identifier options:0 range:NSMakeRange(0, identifier.length)];
+        if (!match) return nil;
+        NSInteger major = [[identifier substringWithRange:[match rangeAtIndex:1]] integerValue];
+        NSInteger minor = [[identifier substringWithRange:[match rangeAtIndex:2]] integerValue];
         if (major != 20 && major != 21) return nil;
-        return minor ? [NSString stringWithFormat:@"1.%ld.%ld", (long)major, (long)minor] : [NSString stringWithFormat:@"1.%ld", (long)major];
+        return [NSString stringWithFormat:@"1.%ld.%ld", (long)major, (long)minor];
     }
     return nil;
 }
