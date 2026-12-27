@@ -33,7 +33,7 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
     self.view.backgroundColor = UIColor.systemBackgroundColor;
     self.tableView.rowHeight = 86;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Modded profile" style:UIBarButtonItemStyle plain target:self action:@selector(showProfileInfo)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Modded profile" style:UIBarButtonItemStylePlain target:self action:@selector(showProfileInfo)];
 
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
@@ -53,6 +53,7 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
     self.versionField.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     self.versionField.placeholder = @"Minecraft version (e.g. 1.21.1)";
     self.versionField.borderStyle = UITextBorderStyleRoundedRect;
+    [self.versionField addTarget:self action:@selector(searchProjects) forControlEvents:UIControlEventEditingDidEndOnExit];
     self.versionField.autocorrectionType = UITextAutocorrectionTypeNo;
     self.versionField.autocapitalizationType = UITextAutocapitalizationTypeNone;
     [header addSubview:self.versionField];
