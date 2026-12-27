@@ -6,7 +6,6 @@ workflows:
 
     environment:
       xcode: 16.4
-      java: 8
 
     triggering:
       events:
@@ -22,11 +21,19 @@ workflows:
         - $CM_BUILD_DIR/depends
 
     scripts:
+      # The build machines have no preinstalled JDK 8, which the Makefile requires
+      - name: Install JDK 8 and submodules
+        script: |
+          set -e
+          brew install --cask zulu@8
+          echo "JAVA_HOME=$(/usr/libexec/java_home -v 1.8)" >> $CM_ENV
+          git submodule update --init --recursive
+
       - name: Verify build environment
         script: |
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-          java -version
+          "$JAVA_HOME/bin/javac" -version
           brew --version
 
       - name: Install native build dependencies
