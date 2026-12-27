@@ -49,16 +49,22 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
     NSString *identifier = self.versionID;
     if (!identifier.length) return nil;
 
-    // Loader-generated version JSON is authoritative. Fabric/Forge/NeoForge
-    // IDs have changed formats over time, so prefer inheritsFrom when present.
-    NSString *root = [NSString stringWithUTF8String:(getenv("POJAV_GAME_DIR") ?: "")];
-    NSString *jsonPath = [[root stringByAppendingPathComponent:
-        [NSString stringWithFormat:@"versions/%@/%@.json", identifier, identifier]] stringByStandardizingPath];
-    NSDictionary *versionJSON = [NSJSONSerialization JSONObjectWithData:
-        [NSData dataWithContentsOfFile:jsonPath] options:0 error:nil];
-    NSString *inherited = [versionJSON[@"inheritsFrom"] isKindOfClass:NSString.class]
-        ? versionJSON[@"inheritsFrom"] : nil;
-    if (inherited.length) return inherited;
+    // The selected loader JSON may not exist yet (fresh install/profile).
+    // Never pass nil data to NSJSONSerialization: it throws NSInvalidArgumentException.
+    const char *gameDir = getenv("POJAV_GAME_DIR");
+    if (gameDir && gameDir[0] != '\0') {
+        NSString *root = [NSString stringWithUTF8String:gameDir];
+        NSString *jsonPath = [[root stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"versions/%@/%@.json", identifier, identifier]] stringByStandardizingPath];
+        NSData *jsonData = [NSData dataWithContentsOfFile:jsonPath];
+        if (jsonData.length) {
+            id parsed = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:nil];
+            NSDictionary *versionJSON = [parsed isKindOfClass:NSDictionary.class] ? parsed : nil;
+            NSString *inherited = [versionJSON[@"inheritsFrom"] isKindOfClass:NSString.class]
+                ? versionJSON[@"inheritsFrom"] : nil;
+            if (inherited.length) return inherited;
+        }
+    }
 
     NSString *loader = self.loader;
     if ([loader isEqualToString:@"fabric"] || [loader isEqualToString:@"quilt"]) {
