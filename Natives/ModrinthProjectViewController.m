@@ -43,7 +43,10 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             [self.spinner stopAnimating];
             self.versions = compatible;
-            self.status = error ?: (compatible.count ? nil : @"No version matches the Modded profile's Minecraft version and loader.");
+            NSString *empty = [self.type isEqualToString:@"mod"] && !ModrinthManager.loader
+                ? @"The ZENITH NEXUS • Modded profile has no mod loader yet. Go back and tap Setup to install Fabric. Other Fabric profiles are not used by this library."
+                : [NSString stringWithFormat:@"No version matches the Modded profile (Minecraft %@, %@).", ModrinthManager.gameVersion ?: @"any version", ModrinthManager.loader ?: @"no loader"];
+            self.status = error ?: (compatible.count ? nil : empty);
             if (project) [self showHeader:project];
             [self.tableView reloadData];
         });
