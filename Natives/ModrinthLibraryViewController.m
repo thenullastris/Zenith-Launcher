@@ -206,7 +206,7 @@ static NSString * const kModdedRelativeDirectory = @"./custom_gamedir/ZenithNexu
     NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://api.modrinth.com/v2/project/%@/version", projectID]];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
     [request setValue:@"ZenithNexus/1.0 (iOS launcher)" forHTTPHeaderField:@"User-Agent"];
-    [[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSArray *versions = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSString *wantedVersion = self.versionField.text;
         dispatch_async(dispatch_get_main_queue(), ^{
