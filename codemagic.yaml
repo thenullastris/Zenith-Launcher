@@ -1,0 +1,81 @@
+workflows:
+  malizia-ios:
+    name: Malizia iOS development build
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    environment:
+      groups:
+        - github   # holds the secret GITHUB_TOKEN used to publish the release
+      xcode: 16.4
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: feat/modrinth-native-integration
+          include: true
+          source: true
+      cancel_previous_builds: false
+
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/depends
+
+    scripts:
+      # The build machines have no preinstalled JDK 8, which the Makefile requires
+      - name: Install JDK 8 and submodules
+        script: |
+          set -e
+          brew install --cask zulu@8
+          echo "JAVA_HOME=$(/usr/libexec/java_home -v 1.8)" >> $CM_ENV
+          git submodule update --init --recursive
+
+      - name: Verify build environment
+        script: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          "$JAVA_HOME/bin/javac" -version
+          brew --version
+
+      - name: Install native build dependencies
+        script: |
+          brew install make wget ldid cmake
+          echo "PATH=$(brew --prefix make)/bin:$(brew --prefix)/bin:$PATH" >> $CM_ENV
+
+      - name: Build unsigned iOS IPA and TrollStore tIPA
+        script: |
+          set -o pipefail
+          echo '#import <mach/mach.h>' | cat - Natives/JavaLauncher.m > Natives/JavaLauncher.m.tmp
+          mv Natives/JavaLauncher.m.tmp Natives/JavaLauncher.m
+
+          export JAVA_HOME="$(/usr/libexec/java_home -v 1.8)"
+          export BOOTJDK="$JAVA_HOME/bin"
+          export SDKPATH="$(xcrun --sdk iphoneos --show-sdk-path)"
+          export RUNNER=0
+          export CODE_SIGNING_ALLOWED=NO
+          export CODE_SIGNING_REQUIRED=NO
+          export CODE_SIGN_IDENTITY=""
+          export CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast $CFLAGS"
+          export CXXFLAGS="-Wno-error=implicit-function-declaration -Wno-error=int-to-pointer-cast $CXXFLAGS"
+
+          gmake -j"$(sysctl -n hw.ncpu)" package PLATFORM=2 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 'CODE_SIGN_IDENTITY='
+          gmake -j"$(sysctl -n hw.ncpu)" package PLATFORM=2 TROLLSTORE_JIT_ENT=1 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 'CODE_SIGN_IDENTITY='
+
+      - name: Show generated packages
+        script: |
+          ls -lah artifacts || true
+
+      - name: Publish IPA as a direct GitHub Release download
+        script: |
+          set -e
+          command -v gh >/dev/null || brew install gh
+          gh release create "codemagic-${CM_BUILD_ID}" artifacts/com.thenullastris.zenithlauncher-*-ios.ipa \
+            --repo Vensis-iOS/Malizia --target "$CM_COMMIT" --prerelease \
+            --title "ZENITH NEXUS Development Build" --notes "Built from $CM_COMMIT"
+
+    artifacts:
+      - artifacts/*.ipa
+      - artifacts/*.tipa
+      - artifacts/**/*.ipa
+      - artifacts/**/*.tipa
